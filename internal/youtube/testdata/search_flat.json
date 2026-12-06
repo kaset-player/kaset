@@ -1,0 +1,18 @@
+{
+  "id": "test",
+  "entries": [
+    {
+      "id": "C64IB36LzCQ",
+      "url": "https://www.youtube.com/watch?v=C64IB36LzCQ",
+      "title": "OLED TEST Dolby Vision HDR Video | 16K 120fps for 8K Video • 4K Video Ultra HD TVs",
+      "duration": 5716,
+      "uploader": "8K Earth",
+      "thumbnails": [
+        {"url": "https://i.ytimg.com/vi/C64IB36LzCQ/hq720_custom_3.jpg", "height": 404, "width": 720},
+        {"url": "https://i.ytimg.com/vi/C64IB36LzCQ/hq720_custom_3.jpg?small", "height": 202, "width": 360}
+      ]
+    },
+    null,
+    {"id": "second", "title": "İkinci sonuç", "channel": "Kanal"}
+  ]
+}

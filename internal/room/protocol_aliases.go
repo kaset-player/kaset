@@ -1,0 +1,45 @@
+package room
+
+import (
+	"fmt"
+	"github.com/kaset-player/kaset-protocol"
+)
+
+const (
+	Endpoint            = protocol.Endpoint
+	LobbyEndpoint       = protocol.LobbyEndpoint
+	QueueLimit          = protocol.QueueLimit
+	chatVersion         = protocol.ChatVersion
+	externalMediaHeader = protocol.ExternalMediaHeader
+)
+
+type (
+	Track       = protocol.Track
+	State       = protocol.State
+	Command     = protocol.Command
+	Listing     = protocol.Listing
+	CreateRoom  = protocol.CreateRoom
+	Member      = protocol.Member
+	ChatMessage = protocol.ChatMessage
+)
+
+const (
+	chatHistoryLimit = protocol.ChatHistoryLimit
+	chatTextLimit    = protocol.ChatTextLimit
+)
+
+// BaseURL validates a room server origin.
+func BaseURL(input string) (string, error) { return protocol.BaseURL(input) }
+
+// ThumbnailURL returns the canonical thumbnail address for a video.
+func ThumbnailURL(id string) string { return protocol.ThumbnailURL(id) }
+
+// ExternalTrack constructs an entry from a public web URL.
+func ExternalTrack(input string) (Track, error) { return protocol.ExternalTrack(input) }
+
+func cleanChatText(text string) string     { return protocol.CleanChatText(text) }
+func validMedia(video, source string) bool { return protocol.ValidMedia(video, source) }
+func validToken(token string) bool         { return protocol.ValidToken(token) }
+
+// ErrUnauthorized indicates an expired or incorrect invitation.
+var ErrUnauthorized = fmt.Errorf("oda üyeliği sona erdi veya davet geçersiz")

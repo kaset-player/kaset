@@ -1,0 +1,238 @@
+package app
+
+import (
+	"context"
+	"fmt"
+	"math"
+	"time"
+
+	"github.com/kaset-player/kaset/internal/room"
+)
+
+type roomPlayback struct {
+	playback                         *Playback
+	finished                         <-chan error
+	video, previous                  string
+	trackSequence, revision          uint64
+	deadline                         time.Time
+	paused, failed, reportedDuration bool
+	volume                           int
+	showVideo, ready                 bool
+	seekPendingUntil                 time.Time
+	lastRoomSeek                     time.Time
+	roomSeekPosition                 float64
+}
+
+func (p *roomPlayback) close() {
+	p.ready = false
+	p.seekPendingUntil, p.lastRoomSeek = time.Time{}, time.Time{}
+	if p.playback != nil {
+		p.playback.Close()
+		p.playback, p.finished = nil, nil
+	}
+}
+
+func (p *roomPlayback) pause(ctx context.Context) error {
+	if p.playback == nil {
+		return nil
+	}
+	p.paused, p.revision = true, 0
+	return p.playback.Pause(ctx, true)
+}
+
+func (p *roomPlayback) sync(ctx context.Context, s *Service, client *room.Client, cache *roomAudioCache, state RoomState, volume int, showVideo bool, status func(string)) error {
+	transition := p.video != state.Video || p.trackSequence != state.TrackSequence
+	if state.TrackSequence != 0 {
+		p.previous = state.PreviousVideo
+	} else if transition {
+		p.previous = p.video
+	}
+	next := ""
+	if len(state.Queue) != 0 {
+		next = state.Queue[0].Video
+	}
+	cache.sync(ctx, state.Video, p.previous, next)
+	if transition || p.showVideo != showVideo {
+		p.close()
+		p.showVideo = showVideo
+		p.video, p.trackSequence = state.Video, state.TrackSequence
+		p.revision, p.paused, p.reportedDuration = 0, true, false
+		mode := PlaybackMode{Video: showVideo, Position: state.Position}
+		var playback *Playback
+		var err error
+		if state.Source != "" {
+			settings, loadErr := loadSettings()
+			if loadErr != nil {
+				return loadErr
+			}
+			playback, err = startPlaybackSource(ctx, "ytdl://"+state.Source, volume, mode, true, true, settings)
+		} else {
+			playback, err = s.startPlayback(ctx, state.Video, volume, mode, true, cache.path(state.Video))
+		}
+		if err != nil {
+			return err
+		}
+		if p.failed {
+			status("")
+		}
+		p.failed, p.volume, p.playback = false, volume, playback
+		result := make(chan error, 1)
+		go func() { result <- playback.Wait(ctx) }()
+		p.finished = result
+		p.deadline = time.Now().Add(35 * time.Second)
+		status("Parça: " + p.video)
+	}
+	if p.failed {
+		return nil
+	}
+	select {
+	case err := <-p.finished:
+		p.finished = nil
+		if err != nil {
+			return err
+		}
+	default:
+	}
+
+	if volume != p.volume {
+		if err := p.playback.Volume(ctx, volume); err != nil {
+			return err
+		}
+		p.volume = volume
+	}
+	position, err := p.playback.Position(ctx)
+	if err != nil {
+		if time.Now().After(p.deadline) {
+			return err
+		}
+		return nil
+	}
+	if !p.ready {
+		select {
+		case <-p.playback.session.Seeks():
+		default:
+		}
+	}
+	p.ready = true
+	p.deadline = time.Now().Add(35 * time.Second)
+	if state.QueueSupported && state.Owner && state.Duration == 0 && !p.reportedDuration {
+		duration, err := p.playback.player.Duration(ctx)
+		if err == nil && duration > 0 {
+			_, err = client.Control(ctx, room.Command{Action: "duration", Video: p.video, Position: &duration})
+			p.reportedDuration = err == nil
+		}
+	}
+	target := state.Position
+	threshold := 1.25
+	if p.revision != state.Revision && (p.revision != 0 || target >= 1.25) {
+		threshold = 0.25
+	}
+	moved := math.Abs(position-target) > threshold
+	if moved {
+		p.roomSeekPosition, p.lastRoomSeek = target, time.Now()
+		if err := p.playback.player.SeekTo(ctx, target); err != nil {
+			return err
+		}
+	}
+	waiting := state.Paused || state.StartsIn > 0
+	if p.paused != waiting || moved || p.revision != state.Revision {
+		if err := p.playback.Pause(ctx, waiting); err != nil {
+			return err
+		}
+	}
+	p.paused, p.revision = waiting, state.Revision
+	return nil
+}
+
+func (p *roomPlayback) skip(status func(string), err error) {
+	p.close()
+	p.failed = true
+	status(fmt.Sprintf("Parça açılamadı. %s · Sonraki parça bekleniyor.", roomMetadata(err.Error())))
+}
+
+func (p *roomPlayback) applyLocalControl(ctx context.Context, client *room.Client, state RoomState, showVideo bool, status func(string)) (RoomState, bool) {
+	if p.playback == nil || !p.ready || !p.showVideo || !showVideo ||
+		p.video != state.Video || p.trackSequence != state.TrackSequence {
+		return state, false
+	}
+	cmd, waiting := p.localCommand(ctx, state)
+	if cmd.Action == "" {
+		return state, waiting
+	}
+	if !state.Owner && !state.CanControl {
+		status("Bu odada oynatmayı yalnızca yönetici kontrol edebilir.")
+		return state, false
+	}
+	updated, err := client.Control(ctx, cmd)
+	if err != nil {
+		status(err.Error())
+		return state, false
+	}
+	return updated, false
+}
+
+func (p *roomPlayback) localCommand(ctx context.Context, state RoomState) (room.Command, bool) {
+	select {
+	case action := <-p.playback.session.RoomControls():
+		if action == "toggle" {
+			action = "pause"
+			if state.Paused {
+				action = "play"
+			}
+		}
+		return room.Command{Action: action}, false
+	default:
+	}
+	request, cancel := context.WithTimeout(ctx, 300*time.Millisecond)
+	defer cancel()
+	paused, err := p.playback.player.IsPaused(request)
+	if err == nil && paused != p.paused {
+		p.paused = paused
+		if p.revision == state.Revision {
+			action := "play"
+			if paused {
+				action = "pause"
+			}
+			return room.Command{Action: action}, false
+		}
+	}
+
+	now := time.Now()
+	select {
+	case <-p.playback.session.Seeks():
+		p.seekPendingUntil = now.Add(3 * time.Second)
+	default:
+	}
+	if !now.Before(p.seekPendingUntil) || p.revision != state.Revision {
+		p.seekPendingUntil = time.Time{}
+		return room.Command{}, false
+	}
+	if seeking, err := p.playback.player.IsSeeking(request); err == nil && seeking {
+		return room.Command{}, state.Owner || state.CanControl
+	}
+	position, err := p.playback.Position(request)
+	if err != nil {
+		return room.Command{}, state.Owner || state.CanControl
+	}
+	p.seekPendingUntil = time.Time{}
+	if !p.isLocalSeek(state, position, now) {
+		return room.Command{}, false
+	}
+	return room.Command{Action: "seek", Position: &position}, false
+}
+
+func (p *roomPlayback) isLocalSeek(state RoomState, position float64, now time.Time) bool {
+	if math.Abs(position-state.Position) <= 0.25 {
+		return false
+	}
+	if now.Sub(p.lastRoomSeek) <= 3*time.Second {
+		elapsed := 0.0
+		if !state.Paused {
+			elapsed = now.Sub(p.lastRoomSeek).Seconds()
+		}
+		if position >= p.roomSeekPosition-0.5 && position <= p.roomSeekPosition+elapsed+0.5 {
+			return false
+		}
+	}
+	return true
+}

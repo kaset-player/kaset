@@ -1,0 +1,26 @@
+{
+  "yt_dlp_version": "2026.10.26",
+  "authenticated": false,
+  "probes": [
+    {
+      "url": "https://www.youtube.com/feed/playlists",
+      "exit": 1,
+      "error": "ERROR: [youtube:tab] playlists: Unable to download API page: HTTP Error 401: Unauthorized (caused by <HTTPError 401: Unauthorized>)"
+    },
+    {
+      "url": "https://www.youtube.com/playlist?list=LL",
+      "exit": 1,
+      "error": "ERROR: [youtube:tab] LL: YouTube said: The playlist does not exist."
+    },
+    {
+      "url": "https://www.youtube.com/playlist?list=WL",
+      "exit": 1,
+      "error": "ERROR: [youtube:tab] WL: YouTube said: The playlist does not exist."
+    },
+    {
+      "url": "https://music.youtube.com/library/playlists",
+      "exit": 1,
+      "error": "ERROR: [youtube:tab] library/playlists: Unable to download API page: HTTP Error 404: Not Found (caused by <HTTPError 404: Not Found>)"
+    }
+  ]
+}

@@ -1,0 +1,69 @@
+// Package app coordinates kaset's use cases.
+package app
+
+import (
+	"context"
+	"sync"
+
+	"github.com/kaset-player/kaset/internal/config"
+	"github.com/kaset-player/kaset/internal/youtube"
+)
+
+// Service provides kaset's use cases to the user interfaces.
+type Service struct {
+	youtube       *youtube.Client
+	downloadOnce  sync.Once
+	downloadSlots chan struct{}
+}
+
+// New creates the application service.
+func New(client *youtube.Client) *Service {
+	return &Service{youtube: client}
+}
+
+// Search finds videos matching query.
+func (s *Service) Search(ctx context.Context, query string, limit int) ([]youtube.Result, error) {
+	if limit == 0 {
+		paths, err := config.ResolvePaths()
+		if err != nil {
+			return nil, err
+		}
+		settings, err := config.Load(paths.Config)
+		if err != nil {
+			return nil, err
+		}
+		limit = settings.SearchLimit
+	}
+	return s.youtube.Search(ctx, query, limit)
+}
+
+// DefaultSearchLimit is the built-in search result limit before configuration.
+const DefaultSearchLimit = config.DefaultSearchLimit
+
+// Preferences contains configuration consumed by the TUI.
+type Preferences struct {
+	Volume          int
+	MaxDownloads    int
+	ThumbProtocol   string
+	RoomChatOverlay bool
+}
+
+// Preferences reads the terminal interface settings.
+func (s *Service) Preferences() (Preferences, error) {
+	settings, err := loadSettings()
+	if err != nil {
+		return Preferences{}, err
+	}
+	return Preferences{
+		Volume: settings.Player.Volume, MaxDownloads: settings.MaxParallelDownloads,
+		ThumbProtocol: settings.Thumbnails.Protocol, RoomChatOverlay: settings.Player.RoomChatOverlay,
+	}, nil
+}
+
+func loadSettings() (config.Settings, error) {
+	paths, err := config.ResolvePaths()
+	if err != nil {
+		return config.Settings{}, err
+	}
+	return config.Load(paths.Config)
+}

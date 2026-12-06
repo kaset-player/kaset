@@ -1,0 +1,55 @@
+// Package cli implements kaset's command-line interface.
+package cli
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"strings"
+
+	"github.com/spf13/cobra"
+
+	"github.com/kaset-player/kaset/internal/app"
+	"github.com/kaset-player/kaset/internal/tui"
+)
+
+type usageError struct{ message string }
+
+func (e usageError) Error() string { return e.message }
+
+// Execute runs the command line and returns the process exit code.
+func Execute(ctx context.Context, service *app.Service) int {
+	root := &cobra.Command{
+		Use:           "kaset",
+		Short:         "Terminal için YouTube müzik aracı",
+		SilenceErrors: true,
+		SilenceUsage:  true,
+		Args: func(_ *cobra.Command, args []string) error {
+			if len(args) > 0 {
+				return usageError{fmt.Sprintf("bilinmeyen komut: %q", args[0])}
+			}
+			return nil
+		},
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			if missing := app.MissingPlaybackTools(); len(missing) != 0 {
+				return fmt.Errorf("eksik araçlar: %s. Kurduktan sonra kaset doctor ile doğrula", strings.Join(missing, ", "))
+			}
+			return tui.Run(cmd.Context(), service)
+		},
+	}
+	root.SetArgs(os.Args[1:])
+	root.SetFlagErrorFunc(func(_ *cobra.Command, err error) error {
+		return usageError{err.Error()}
+	})
+	root.AddCommand(newSearchCommand(service), newPlayCommand(service), newThumbnailCommand(service), newDoctorCommand(service), newPlaylistCommand(service), newDownloadCommand(service), newCleanCommand(service), newLyricsCommand(service), newRoomCommand(service))
+	if err := root.ExecuteContext(ctx); err != nil {
+		_, _ = fmt.Fprintln(root.ErrOrStderr(), "Hata:", terminalText(err.Error(), true))
+		var usage usageError
+		if errors.As(err, &usage) {
+			return 2
+		}
+		return 1
+	}
+	return 0
+}

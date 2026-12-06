@@ -1,0 +1,26 @@
+{
+  "_type": "playlist",
+  "entries": [
+    {
+      "_type": "url",
+      "id": "PLsynthetic1",
+      "ie_key": "YoutubeTab",
+      "title": "Örnek liste",
+      "url": "https://www.youtube.com/playlist?list=PLsynthetic1"
+    },
+    {
+      "_type": "url",
+      "id": "PLsynthetic1",
+      "ie_key": "YoutubeTab",
+      "title": "Yinelenen liste",
+      "url": "https://www.youtube.com/playlist?list=PLsynthetic1"
+    },
+    {
+      "_type": "url",
+      "id": "aaaaaaaaaaa",
+      "ie_key": "Youtube",
+      "title": "Örnek video",
+      "url": "https://www.youtube.com/watch?v=aaaaaaaaaaa"
+    }
+  ]
+}

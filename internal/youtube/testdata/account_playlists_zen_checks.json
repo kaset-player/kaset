@@ -1,0 +1,11 @@
+{
+  "yt_dlp_version": "2026.10.26",
+  "authenticated": true,
+  "entry_limit": 5,
+  "probes": [
+    {"case": "feed", "exit": 0, "type": "playlist", "count": 2, "entry_types": ["YoutubeTab"], "entries_are_only_liked_and_watch_later": true},
+    {"case": "liked", "exit": 0, "type": "playlist", "count": 0},
+    {"case": "watch_later", "exit": 0, "type": "playlist", "count": 0},
+    {"case": "music", "exit": 1, "diagnostic": "authentication_required"}
+  ]
+}
