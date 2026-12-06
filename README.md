@@ -1,5 +1,7 @@
 # kaset
 
+`kaset version` veya `kaset --version` ile kurulu sürümü görebilirsin.
+
 Linux terminali için YouTube tabanlı kişisel müzik oynatıcı ve indirici.
 
 ## İstemci kurulumu

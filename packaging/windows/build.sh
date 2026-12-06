@@ -6,5 +6,5 @@ release=${1:?sürüm gerekli}
 stage=$(mktemp -d)
 trap 'rm -rf -- "$stage"' EXIT
 cp packaging/windows/{setup.go,install.ps1} "$stage/"
-GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -buildvcs=false -ldflags='-s -w' -o "$stage/kaset.exe" ./cmd/kaset
+GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -buildvcs=false -ldflags="-s -w -X github.com/kaset-player/kaset/internal/version.Number=$release" -o "$stage/kaset.exe" ./cmd/kaset
 GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -tags kaset_installer -trimpath -buildvcs=false -ldflags="-s -w -X main.release=$release" -o "$PWD/packaging/Kaset-Setup-$release-x64.exe" "$stage/setup.go"

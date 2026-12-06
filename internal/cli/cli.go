@@ -12,6 +12,7 @@ import (
 
 	"github.com/kaset-player/kaset/internal/app"
 	"github.com/kaset-player/kaset/internal/tui"
+	"github.com/kaset-player/kaset/internal/version"
 )
 
 type usageError struct{ message string }
@@ -22,6 +23,7 @@ func (e usageError) Error() string { return e.message }
 func Execute(ctx context.Context, service *app.Service) int {
 	root := &cobra.Command{
 		Use:           "kaset",
+		Version:       version.Number,
 		Short:         "Terminal için YouTube müzik aracı",
 		SilenceErrors: true,
 		SilenceUsage:  true,
@@ -42,7 +44,7 @@ func Execute(ctx context.Context, service *app.Service) int {
 	root.SetFlagErrorFunc(func(_ *cobra.Command, err error) error {
 		return usageError{err.Error()}
 	})
-	root.AddCommand(newSearchCommand(service), newPlayCommand(service), newThumbnailCommand(service), newDoctorCommand(service), newPlaylistCommand(service), newDownloadCommand(service), newCleanCommand(service), newLyricsCommand(service), newRoomCommand(service))
+	root.AddCommand(newVersionCommand(), newSearchCommand(service), newPlayCommand(service), newThumbnailCommand(service), newDoctorCommand(service), newPlaylistCommand(service), newDownloadCommand(service), newCleanCommand(service), newLyricsCommand(service), newRoomCommand(service))
 	if err := root.ExecuteContext(ctx); err != nil {
 		_, _ = fmt.Fprintln(root.ErrOrStderr(), "Hata:", terminalText(err.Error(), true))
 		var usage usageError
