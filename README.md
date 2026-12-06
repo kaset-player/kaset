@@ -6,6 +6,8 @@ Linux terminali için YouTube tabanlı kişisel müzik oynatıcı ve indirici.
 
 ## İstemci kurulumu
 
+Paketleri [Releases](https://github.com/kaset-player/kaset/releases) sayfasındaki **Assets** bölümünden indir.
+
 **Linux** arşivini mimarine göre seç ve ayrı bir klasöre aç. Arşivin
 içindeki `make install` komutu hazır ikiliyi `/usr/local/bin/kaset` yoluna
 kurar. Yönetici izni olmadan kurmak için `make install PREFIX="$HOME/.local"`
@@ -13,7 +15,7 @@ kullan. Başlangıçta Kaset `mpv`, `yt-dlp`, `ffmpeg` ve `ffprobe` için PATH�
 kontrol eder. Bu araçları dağıtımının paket yöneticisinden kur. Sürümler ve
 ayrıntılar için `kaset doctor` komutunu kullan.
 
-**Windows x64** için `Kaset-Setup-0.1.0-25-x64.exe` dosyasını çalıştır.
+**Windows x64** için sürümün `Kaset-Setup-*-x64.exe` kurucusunu çalıştır.
 İlk kurulumda internet gerekir. Kurucu mpv, yt-dlp, FFmpeg/ffprobe, Deno
 ve Vulkan yükleyicisini proje yayınlarından indirir ve SHA-256 ile doğrular.
 Kaset Başlat menüsünden açılır ve **Ayarlar → Uygulamalar** listesinden
