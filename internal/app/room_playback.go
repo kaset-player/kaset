@@ -65,7 +65,7 @@ func (p *roomPlayback) sync(ctx context.Context, s *Service, client *room.Client
 			if loadErr != nil {
 				return loadErr
 			}
-			playback, err = startPlaybackSource(ctx, "ytdl://"+state.Source, volume, mode, true, true, settings)
+			playback, err = startPlaybackSource(ctx, state.Source, volume, mode, true, true, settings)
 		} else {
 			playback, err = s.startPlayback(ctx, state.Video, volume, mode, true, cache.path(state.Video))
 		}

@@ -22,7 +22,7 @@ func TestPlaybackLaunchArgsExternalSafety(t *testing.T) {
 	if err != nil {
 		t.Fatalf("playbackLaunchArgs failed: %v", err)
 	}
-	for _, want := range []string{"--load-unsafe-playlists=no", "--ytdl=yes", "--ytdl-raw-options=no-playlist=,ignore-config=", "--pause", "--keep-open=yes", "--start=12.500"} {
+	for _, want := range []string{"--load-unsafe-playlists=no", "--ytdl=yes", "--script-opts-append=ytdl_hook-try_ytdl_first=yes", "--ytdl-raw-options=no-playlist=,ignore-config=", "--pause", "--keep-open=yes", "--start=12.500"} {
 		if !slices.Contains(args, want) {
 			t.Fatalf("missing arg %q in %v", want, args)
 		}

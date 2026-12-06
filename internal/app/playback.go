@@ -104,8 +104,9 @@ func playbackLaunchArgs(settings config.Settings, mode PlaybackMode, syncRoom, e
 	args := playerArgs(settings)
 	args = append(args, "--load-unsafe-playlists=no")
 	if external {
-		// Prevent mpv's ytdl hook from loading user yt-dlp configs or browser cookies.
-		args = append(args, "--ytdl=yes", "--ytdl-raw-options=no-playlist=,ignore-config=")
+		// Try yt-dlp first and let mpv open the original HTTP URL for direct streams.
+		args = append(args, "--ytdl=yes", "--script-opts-append=ytdl_hook-try_ytdl_first=yes",
+			"--ytdl-raw-options=no-playlist=,ignore-config=")
 	}
 	if mode.Video && !external {
 		// Prefer seekable HTTP tracks. Some videos only offer HLS.
