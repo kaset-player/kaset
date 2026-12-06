@@ -188,7 +188,7 @@ da kullanılabilir.
 
 MIT Lisansı. Ayrıntılar için [LICENSE](LICENSE) dosyasına bak.
 
-### Dalga fonksiyonu maddesi
+### Schrödinger maddesi
 
 > Hukuki bağlayıcılığı yoktur, tamamen eğlence içindir. Bu madde MIT lisansının
 > yerine geçmez ve onu değiştirmez; çelişirse `LICENSE` dosyasındaki MIT metni geçerlidir.
@@ -197,7 +197,7 @@ MIT Lisansı. Ayrıntılar için [LICENSE](LICENSE) dosyasına bak.
 an dalga fonksiyonu çöker ve durumu belirlenir. Gözlemlemediğin hata yoktur,
 gözlemlediğin hata ise issue'dur. Issue'yu açmak da sana düşer.
 
-### The wave function clause
+### Schrödinger's Clause
 
 > Not legally binding, purely for fun. This clause does not replace or modify the
 > MIT License; if they conflict, the MIT text in `LICENSE` wins.
