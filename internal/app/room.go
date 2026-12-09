@@ -91,6 +91,7 @@ func (s *Service) followRoom(ctx context.Context, client *room.Client, status fu
 	var overlay roomChatOverlay
 	overlay.observe(state.Chat, false)
 	var approvedSource, blockedSource string
+	var skippedReadySeq uint64
 	for {
 		select {
 		case approvedSource = <-approvals:
@@ -122,10 +123,12 @@ func (s *Service) followRoom(ctx context.Context, client *room.Client, status fu
 					blockedSource = state.Source
 					status("Harici bağlantı bekliyor. Birlikte ekranında o ile incele ve aç.")
 				}
+				sendImmediateReady(ctx, client, state, &skippedReadySeq)
 			} else if state.Video != "" && !waitingForSeek {
 				blockedSource = ""
 				if playErr := playback.sync(ctx, s, client, cache, state, volume, video, status); playErr != nil && ctx.Err() == nil {
 					playback.skip(status, playErr)
+					sendImmediateReady(ctx, client, state, &skippedReadySeq)
 				}
 				if showOverlay && playback.ready {
 					overlay.show(ctx, playback.playback, time.Now())
@@ -155,6 +158,15 @@ func (s *Service) followRoom(ctx context.Context, client *room.Client, status fu
 		if ctx.Err() != nil {
 			return nil
 		}
+	}
+}
+
+func sendImmediateReady(ctx context.Context, client *room.Client, state RoomState, sentSeq *uint64) {
+	if client == nil || sentSeq == nil || !shouldSendReady(state, *sentSeq) {
+		return
+	}
+	if _, err := client.Ready(ctx, state.TrackSequence); err == nil {
+		*sentSeq = state.TrackSequence
 	}
 }
 

@@ -8,6 +8,7 @@ import (
 
 	"github.com/kaset-player/kaset/internal/app"
 	"github.com/kaset-player/kaset/internal/library"
+	"github.com/kaset-player/kaset/internal/room"
 	"github.com/kaset-player/kaset/internal/youtube"
 )
 
@@ -110,5 +111,32 @@ func TestRoomUpdateSkipsDetailsForExternalMedia(t *testing.T) {
 	})
 	if cmd == nil {
 		t.Fatal("expected loadMediaDetails command for YouTube track")
+	}
+}
+
+func TestRoomGateWaitingStatusLine(t *testing.T) {
+	m := &dashboard{
+		ctx: t.Context(),
+		svc: app.New(youtube.New(nil)),
+		tab: roomTab,
+		room: listeningRoom{
+			id:     1,
+			cancel: func() {},
+			state: app.RoomState{
+				Video:    "aaaaaaaaaaa",
+				Gate:     &room.Gate{Ready: 2, Total: 3, ExpiresIn: 8.4},
+				Revision: 1,
+			},
+		},
+	}
+	got := m.statusLine()
+	if !strings.Contains(got, "Başlamak için bekleniyor · 2/3 hazır · 9 sn") {
+		t.Fatalf("unexpected gate status line: %q", got)
+	}
+
+	m.room.status = "Harici bağlantı bekliyor. Birlikte ekranında o ile incele ve aç."
+	got = m.statusLine()
+	if !strings.Contains(got, "Harici bağlantı bekliyor") {
+		t.Fatalf("expected external approval notice to take precedence, got: %q", got)
 	}
 }

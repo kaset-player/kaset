@@ -13,6 +13,7 @@ const (
 	roomExternalPrompt     = "IP adresin siteye görünür · Güveniyorsan aç yaz · "
 	roomExternalApproveKey = "o Bağlantıyı aç"
 	roomExternalApproved   = "Harici bağlantı onaylandı ve kaydedildi."
+	roomGateWaiting        = "Başlamak için bekleniyor · %d/%d hazır · %d sn"
 	roomPlaylistPrompt     = "Yerel playlist adı veya YouTube playlist bağlantısı"
 	roomConnecting         = "Odaya bağlanılıyor…"
 	roomLeft               = "Odadan ayrıldın."

@@ -63,6 +63,11 @@ func (c *Client) Control(ctx context.Context, cmd Command) (State, error) {
 	return c.request(ctx, http.MethodPost, bytes.NewReader(data))
 }
 
+// Ready informs the room server that this device is ready to start TrackSequence.
+func (c *Client) Ready(ctx context.Context, sequence uint64) (State, error) {
+	return c.Control(ctx, Command{Action: "ready", Sequence: sequence})
+}
+
 func (c *Client) request(ctx context.Context, method string, body io.Reader) (State, error) {
 	req, err := http.NewRequestWithContext(ctx, method, c.endpoint, body)
 	if err != nil {
@@ -70,6 +75,7 @@ func (c *Client) request(ctx context.Context, method string, body io.Reader) (St
 	}
 	req.Header.Set("Authorization", "Bearer "+c.token)
 	req.Header.Set(externalMediaHeader, "1")
+	req.Header.Set(readyGateHeader, "1")
 	if body != nil {
 		req.Header.Set("Content-Type", "application/json")
 	}
@@ -97,6 +103,12 @@ func (c *Client) request(ctx context.Context, method string, body io.Reader) (St
 	err = json.NewDecoder(io.LimitReader(res.Body, 1024<<10)).Decode(&state)
 	if err != nil || (state.Video != "" && !validMedia(state.Video, state.Source)) || (state.Video == "" && state.Source != "") || state.Position < 0 || math.IsInf(state.Position, 0) || state.StartsIn < 0 || state.StartsIn > 10 || state.Revision == 0 {
 		return State{}, fmt.Errorf("oda durumu okunamadı")
+	}
+	if state.Gate != nil {
+		if state.Gate.Ready < 0 || state.Gate.Total < 0 || state.Gate.Ready > state.Gate.Total ||
+			state.Gate.ExpiresIn < 0 || math.IsNaN(state.Gate.ExpiresIn) || math.IsInf(state.Gate.ExpiresIn, 0) {
+			return State{}, fmt.Errorf("oda durumu okunamadı")
+		}
 	}
 	for _, track := range state.Queue {
 		if track.Source != "" && !validMedia(track.Video, track.Source) {

@@ -14,6 +14,8 @@ type roomPlayback struct {
 	finished                         <-chan error
 	video, previous                  string
 	trackSequence, revision          uint64
+	readySentSeq                     uint64
+	lastGateOSD                      string
 	deadline                         time.Time
 	paused, failed, reportedDuration bool
 	volume                           int
@@ -25,6 +27,7 @@ type roomPlayback struct {
 
 func (p *roomPlayback) close() {
 	p.ready = false
+	p.lastGateOSD = ""
 	p.seekPendingUntil, p.lastRoomSeek = time.Time{}, time.Time{}
 	if p.playback != nil {
 		p.playback.Close()
@@ -108,6 +111,16 @@ func (p *roomPlayback) sync(ctx context.Context, s *Service, client *room.Client
 		return nil
 	}
 	if !p.ready {
+		if showVideo {
+			seekable, sErr := p.playback.player.IsSeekable(ctx)
+			dur, dErr := p.playback.player.Duration(ctx)
+			if (sErr != nil && dErr != nil) || (sErr == nil && !seekable && (dErr != nil || dur <= 0)) {
+				if time.Now().After(p.deadline) {
+					return fmt.Errorf("video akışı hazırlanamadı")
+				}
+				return nil
+			}
+		}
 		select {
 		case <-p.playback.session.Seeks():
 		default:
@@ -115,6 +128,14 @@ func (p *roomPlayback) sync(ctx context.Context, s *Service, client *room.Client
 	}
 	p.ready = true
 	p.deadline = time.Now().Add(35 * time.Second)
+	if shouldSendReady(state, p.readySentSeq) {
+		if updated, err := client.Ready(ctx, state.TrackSequence); err == nil {
+			p.readySentSeq = state.TrackSequence
+			if updated.Revision >= state.Revision {
+				state = updated
+			}
+		}
+	}
 	if state.QueueSupported && state.Owner && state.Duration == 0 && !p.reportedDuration {
 		duration, err := p.playback.player.Duration(ctx)
 		if err == nil && duration > 0 {
@@ -134,14 +155,35 @@ func (p *roomPlayback) sync(ctx context.Context, s *Service, client *room.Client
 			return err
 		}
 	}
-	waiting := state.Paused || state.StartsIn > 0
+	waiting := playbackWaiting(state)
 	if p.paused != waiting || moved || p.revision != state.Revision {
 		if err := p.playback.Pause(ctx, waiting); err != nil {
 			return err
 		}
 	}
+	if state.Gate != nil && showVideo {
+		text := gateStatusText(state.Gate)
+		if text != p.lastGateOSD {
+			_ = p.playback.player.ShowText(ctx, text, 2*time.Second)
+			p.lastGateOSD = text
+		}
+	} else {
+		p.lastGateOSD = ""
+	}
 	p.paused, p.revision = waiting, state.Revision
 	return nil
+}
+
+func shouldSendReady(state RoomState, sentSeq uint64) bool {
+	return state.ReadyGate && state.TrackSequence != 0 && sentSeq != state.TrackSequence
+}
+
+func playbackWaiting(state RoomState) bool {
+	return state.Paused || state.StartsIn > 0 || state.Gate != nil
+}
+
+func gateStatusText(gate *room.Gate) string {
+	return fmt.Sprintf("Başlamak için bekleniyor · %d/%d hazır · %d sn", gate.Ready, gate.Total, int(math.Ceil(gate.ExpiresIn)))
 }
 
 func (p *roomPlayback) skip(status func(string), err error) {

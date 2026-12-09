@@ -7,8 +7,8 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/kaset-player/kaset/internal/app"
 	"github.com/kaset-player/kaset-server/roomcmd"
+	"github.com/kaset-player/kaset/internal/app"
 )
 
 func newRoomCommand(service *app.Service) *cobra.Command {

@@ -11,10 +11,12 @@ const (
 	QueueLimit          = protocol.QueueLimit
 	chatVersion         = protocol.ChatVersion
 	externalMediaHeader = protocol.ExternalMediaHeader
+	readyGateHeader     = protocol.ReadyGateHeader
 )
 
 type (
 	Track       = protocol.Track
+	Gate        = protocol.Gate
 	State       = protocol.State
 	Command     = protocol.Command
 	Listing     = protocol.Listing

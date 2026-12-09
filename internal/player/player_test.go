@@ -40,3 +40,17 @@ func TestPlayerCommands(t *testing.T) {
 		t.Fatalf("missing commands: %v", want)
 	}
 }
+
+func TestPlayerIsSeekable(t *testing.T) {
+	ctx := t.Context()
+	p := New(commandFunc(func(gotCtx context.Context, args ...any) (json.RawMessage, error) {
+		if gotCtx != ctx || !slices.Equal(args, []any{"get_property", "seekable"}) {
+			t.Fatalf("unexpected command: %v", args)
+		}
+		return json.RawMessage("true"), nil
+	}))
+	seekable, err := p.IsSeekable(ctx)
+	if err != nil || !seekable {
+		t.Fatalf("IsSeekable = %t, %v", seekable, err)
+	}
+}

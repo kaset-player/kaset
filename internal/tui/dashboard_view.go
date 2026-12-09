@@ -2,6 +2,7 @@ package tui
 
 import (
 	"fmt"
+	"math"
 	"runtime"
 	"strings"
 
@@ -275,6 +276,10 @@ func (m *dashboard) statusLine() string {
 	case m.room.playlistStatus != "":
 		return terminalLine(m.room.playlistStatus)
 	case m.tab == roomTab:
+		if m.room.cancel != nil && m.room.state.Gate != nil && !strings.HasPrefix(m.room.status, "Harici bağlantı bekliyor") {
+			gate := m.room.state.Gate
+			return muted.Render(roomEventsLabel+" · ") + fmt.Sprintf(roomGateWaiting, gate.Ready, gate.Total, int(math.Ceil(gate.ExpiresIn)))
+		}
 		if m.room.cancel != nil && m.room.status != "" {
 			return muted.Render(roomEventsLabel+" · ") + terminalLine(m.room.status)
 		}

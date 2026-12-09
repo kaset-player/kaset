@@ -79,6 +79,7 @@ func (d *Directory) call(ctx context.Context, method, path string, input, output
 	if err != nil {
 		return err
 	}
+	req.Header.Set(readyGateHeader, "1")
 	if body != nil {
 		req.Header.Set("Content-Type", "application/json")
 	}

@@ -91,6 +91,11 @@ func (p *Player) IsSeeking(ctx context.Context) (bool, error) {
 	return p.boolProperty(ctx, "seeking")
 }
 
+// IsSeekable reports whether the currently loaded stream supports seeking.
+func (p *Player) IsSeekable(ctx context.Context) (bool, error) {
+	return p.boolProperty(ctx, "seekable")
+}
+
 func (p *Player) boolProperty(ctx context.Context, name string) (bool, error) {
 	data, err := p.conn.Command(ctx, "get_property", name)
 	if err != nil {
