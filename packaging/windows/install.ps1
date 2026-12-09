@@ -39,10 +39,29 @@ function Download-Asset([string] $Url, [string] $Name, [string] $Hash) {
     return $path
 }
 
+function Get-SevenZip {
+    $cmd = Get-Command '7z.exe' -ErrorAction SilentlyContinue
+    if ($cmd) { return $cmd.Source }
+    foreach ($candidate in @(
+        (Join-Path $env:ProgramFiles '7-Zip\7z.exe'),
+        (Join-Path ${env:ProgramFiles(x86)} '7-Zip\7z.exe')
+    )) {
+        if ($candidate -and (Test-Path -LiteralPath $candidate -PathType Leaf)) {
+            return $candidate
+        }
+    }
+    return Download-Asset 'https://github.com/ip7z/7zip/releases/download/26.06/7zr.exe' '7zr.exe' 'e80db2dad715a6c5adabe292d31ed54e11f4e9b99ca349827b50573b175891bc'
+}
+
 function Expand-Asset([string] $Archive, [string] $Name) {
     $folder = Join-Path $PSScriptRoot $Name
     New-Item -ItemType Directory -Path $folder | Out-Null
-    & $tar -xf $Archive -C $folder
+    if ($Archive.EndsWith('.7z', [System.StringComparison]::OrdinalIgnoreCase)) {
+        $sevenZip = Get-SevenZip
+        & $sevenZip x -y "-o$folder" $Archive | Out-Null
+    } else {
+        & $tar -xf $Archive -C $folder
+    }
     if ($LASTEXITCODE -ne 0) { throw "Could not extract $Name" }
     return $folder
 }
