@@ -21,6 +21,8 @@ func (e usageError) Error() string { return e.message }
 
 // Execute runs the command line and returns the process exit code.
 func Execute(ctx context.Context, service *app.Service) int {
+	// Allow launching the interactive TUI directly from Windows Explorer / Start Menu shortcuts.
+	cobra.MousetrapHelpText = ""
 	root := &cobra.Command{
 		Use:           "kaset",
 		Version:       version.Number,
