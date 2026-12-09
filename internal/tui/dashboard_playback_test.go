@@ -6,6 +6,7 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 
+	"github.com/kaset-player/kaset/internal/app"
 	"github.com/kaset-player/kaset/internal/player"
 	"github.com/kaset-player/kaset/internal/youtube"
 )
@@ -50,5 +51,45 @@ func TestToggleVideoPreservesLocalPlaybackAndSendsRoomPreference(t *testing.T) {
 	id := m.playID
 	if cmd := m.key(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'v'}}); cmd != nil || m.showVideo || <-m.room.video || m.playID != id {
 		t.Fatal("room mode should only send the latest local video preference")
+	}
+}
+
+func TestToggleVideoSeamlessHandoffKeepsOldPlaybackAlive(t *testing.T) {
+	oldCanceled := false
+	oldPlayback := &app.Playback{}
+	newPlayback := &app.Playback{}
+	m := &dashboard{
+		ctx:        t.Context(),
+		current:    youtube.Result{ID: "aaaaaaaaaaa"},
+		playing:    oldPlayback,
+		playID:     1,
+		playSeq:    1,
+		playCancel: func() { oldCanceled = true },
+		position:   15,
+	}
+
+	cmd := m.key(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'v'}})
+	if cmd == nil || !m.showVideo || oldCanceled || m.playing != oldPlayback || m.handoffCancel == nil {
+		t.Fatalf("handoff should keep old playback alive while loading: canceled=%t playing=%v handoff=%v", oldCanceled, m.playing, m.handoffCancel != nil)
+	}
+
+	// Failure keeps old playback running.
+	_, _ = m.Update(handoffFailedMsg{handoffID: m.handoffID})
+	if oldCanceled || m.playing != oldPlayback {
+		t.Fatal("failed handoff should not kill old playback")
+	}
+
+	// Retry handoff and complete it: old playback is closed only when new playback is ready.
+	_ = m.key(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'v'}})
+	newCanceled := false
+	_, _ = m.Update(handoffReadyMsg{
+		handoffID: m.handoffID,
+		oldPlayID: 1,
+		newPlayID: m.playSeq,
+		p:         newPlayback,
+		cancel:    func() { newCanceled = true },
+	})
+	if !oldCanceled || newCanceled || m.playing != newPlayback || m.playID != m.playSeq {
+		t.Fatalf("handoff promotion failed: oldCanceled=%t newCanceled=%t playID=%d", oldCanceled, newCanceled, m.playID)
 	}
 }

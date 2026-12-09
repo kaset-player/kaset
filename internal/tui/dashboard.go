@@ -46,9 +46,11 @@ type dashboard struct {
 	current                     youtube.Result
 	playing                     *app.Playback
 	playCancel                  context.CancelFunc
+	handoffCancel               context.CancelFunc
 	playFailures                int
 	showVideo                   bool
-	playID, volume              int
+	playID, playSeq, handoffID  int
+	volume                      int
 	paused, shuffled            bool
 	repeat                      int
 	position                    float64
@@ -76,6 +78,17 @@ type mediaTrackDetails struct {
 type readyMsg struct {
 	id int
 	p  *app.Playback
+}
+type handoffReadyMsg struct {
+	handoffID int
+	oldPlayID int
+	newPlayID int
+	p         *app.Playback
+	cancel    context.CancelFunc
+}
+type handoffFailedMsg struct {
+	handoffID int
+	err       error
 }
 type endedMsg struct {
 	id  int
@@ -183,10 +196,12 @@ func (m *dashboard) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 	case roomAdmission:
 		if msg.id == m.room.id && m.room.cancel != nil {
+			m.cancelHandoff()
 			if m.playCancel != nil {
 				m.playCancel()
 			}
-			m.playID++
+			m.playSeq++
+			m.playID = m.playSeq
 			m.playing, m.current, m.position = nil, youtube.Result{}, 0
 			m.room.invite, m.room.name = msg.invite, msg.name
 		}
@@ -327,6 +342,33 @@ func (m *dashboard) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				m.loadMediaDetails(m.ctx, m.current.ID, 0, msg.id),
 			)
 		}
+	case handoffReadyMsg:
+		if msg.handoffID == m.handoffID && msg.oldPlayID == m.playID {
+			oldCancel := m.playCancel
+			m.playID = msg.newPlayID
+			m.playCancel = msg.cancel
+			m.playing = msg.p
+			m.handoffCancel = nil
+			m.status = ""
+			if oldCancel != nil {
+				oldCancel()
+			}
+			volume, paused := m.volume, m.paused
+			return m, m.control(func(ctx context.Context, p *app.Playback) error {
+				if err := p.Volume(ctx, volume); err != nil {
+					return err
+				}
+				return p.Pause(ctx, paused)
+			})
+		}
+		if msg.cancel != nil {
+			msg.cancel()
+		}
+	case handoffFailedMsg:
+		if msg.handoffID == m.handoffID {
+			m.handoffCancel = nil
+			m.status = "Video geçişi açılamadı; mevcut oynatma sürüyor."
+		}
 	case endedMsg:
 		if msg.id == m.playID {
 			m.playing, m.current, m.position = nil, youtube.Result{}, 0
@@ -399,6 +441,7 @@ func (m *dashboard) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 func (m *dashboard) key(key tea.KeyMsg) tea.Cmd {
 	k := key.String()
 	if k == "ctrl+c" || k == "q" && !m.edit && m.promptAction == nil {
+		m.cancelHandoff()
 		if m.playCancel != nil {
 			m.playCancel()
 		}
@@ -738,10 +781,63 @@ func (m *dashboard) toggleVideo() tea.Cmd {
 		return nil
 	}
 	if m.current.ID != "" {
+		if m.playing != nil {
+			return m.handoffVideo(m.current)
+		}
 		return m.startTrackAt(m.current, m.position, m.paused)
 	}
 	m.status = label
 	return nil
+}
+
+func (m *dashboard) cancelHandoff() {
+	m.handoffID++
+	if m.handoffCancel != nil {
+		m.handoffCancel()
+		m.handoffCancel = nil
+	}
+}
+
+func (m *dashboard) handoffVideo(track youtube.Result) tea.Cmd {
+	m.cancelHandoff()
+	ctx, cancel := context.WithCancel(m.ctx)
+	m.handoffCancel = cancel
+	m.playSeq++
+	handoffID, oldPlayID, newPlayID := m.handoffID, m.playID, m.playSeq
+	oldPlaying := m.playing
+	targetVideo, startPos, volume, paused := m.showVideo, m.position, m.volume, m.paused
+	if targetVideo {
+		m.status = "Video hazırlanıyor…"
+	} else {
+		m.status = "Ses moduna geçiliyor…"
+	}
+	return func() tea.Msg {
+		defer cancel()
+		mode := app.PlaybackMode{Video: targetVideo, Position: startPos, Paused: true}
+		p, err := m.svc.StartPlaybackAt(ctx, track.ID, volume, mode)
+		if err != nil {
+			return handoffFailedMsg{handoffID: handoffID, err: err}
+		}
+		defer p.Close()
+		if err := p.WaitReady(ctx, targetVideo); err != nil {
+			return handoffFailedMsg{handoffID: handoffID, err: err}
+		}
+		pos := startPos
+		if oldPlaying != nil {
+			posCtx, posCancel := context.WithTimeout(ctx, 300*time.Millisecond)
+			if cur, err := oldPlaying.Position(posCtx); err == nil && cur >= 0 {
+				pos = cur
+			}
+			posCancel()
+		}
+		_ = p.SeekTo(ctx, pos)
+		_ = p.Volume(ctx, volume)
+		if !paused {
+			_ = p.Pause(ctx, false)
+		}
+		m.send(handoffReadyMsg{handoffID: handoffID, oldPlayID: oldPlayID, newPlayID: newPlayID, p: p, cancel: cancel})
+		return endedMsg{newPlayID, p.Wait(ctx)}
+	}
 }
 
 func (m *dashboard) startTrack(track youtube.Result) tea.Cmd {
@@ -749,12 +845,14 @@ func (m *dashboard) startTrack(track youtube.Result) tea.Cmd {
 }
 
 func (m *dashboard) startTrackAt(track youtube.Result, position float64, paused bool) tea.Cmd {
+	m.cancelHandoff()
 	if m.playCancel != nil {
 		m.playCancel()
 	}
 	ctx, cancel := context.WithCancel(m.ctx)
 	m.playCancel = cancel
-	m.playID++
+	m.playSeq++
+	m.playID = m.playSeq
 	id, volume := m.playID, m.volume
 	mode := app.PlaybackMode{Video: m.showVideo, Position: position, Paused: paused}
 	m.current, m.playing, m.status, m.paused, m.position = track, nil, "Oynatma başlatılıyor…", paused, position
@@ -870,10 +968,12 @@ func (m *dashboard) mediaAction(action app.MediaAction) tea.Cmd {
 			return m.start(track)
 		}
 	case "stop":
+		m.cancelHandoff()
 		if m.playCancel != nil {
 			m.playCancel()
 		}
-		m.playID++
+		m.playSeq++
+		m.playID = m.playSeq
 		m.playing, m.current, m.position, m.paused = nil, youtube.Result{}, 0, false
 	case "play", "pause", "toggle":
 		if m.playing == nil {

@@ -9,9 +9,18 @@ import (
 	"github.com/kaset-player/kaset/internal/room"
 )
 
+type pendingRoomPlayback struct {
+	playback  *Playback
+	finished  <-chan error
+	showVideo bool
+	deadline  time.Time
+}
+
 type roomPlayback struct {
 	playback                         *Playback
 	finished                         <-chan error
+	pending                          *pendingRoomPlayback
+	pendingFailedFor                 *bool
 	video, previous                  string
 	trackSequence, revision          uint64
 	readySentSeq                     uint64
@@ -25,7 +34,18 @@ type roomPlayback struct {
 	roomSeekPosition                 float64
 }
 
+func (p *roomPlayback) closePending() {
+	if p.pending != nil {
+		if p.pending.playback != nil {
+			p.pending.playback.Close()
+		}
+		p.pending = nil
+	}
+}
+
 func (p *roomPlayback) close() {
+	p.closePending()
+	p.pendingFailedFor = nil
 	p.ready = false
 	p.lastGateOSD = ""
 	p.seekPendingUntil, p.lastRoomSeek = time.Time{}, time.Time{}
@@ -55,23 +75,12 @@ func (p *roomPlayback) sync(ctx context.Context, s *Service, client *room.Client
 		next = state.Queue[0].Video
 	}
 	cache.sync(ctx, state.Video, p.previous, next)
-	if transition || p.showVideo != showVideo {
+	if transition || (p.showVideo != showVideo && (p.playback == nil || !p.ready || p.failed)) {
 		p.close()
 		p.showVideo = showVideo
 		p.video, p.trackSequence = state.Video, state.TrackSequence
 		p.revision, p.paused, p.reportedDuration = 0, true, false
-		mode := PlaybackMode{Video: showVideo, Position: state.Position}
-		var playback *Playback
-		var err error
-		if state.Source != "" {
-			settings, loadErr := loadSettings()
-			if loadErr != nil {
-				return loadErr
-			}
-			playback, err = startPlaybackSource(ctx, state.Source, volume, mode, true, true, settings)
-		} else {
-			playback, err = s.startPlayback(ctx, state.Video, volume, mode, true, cache.path(state.Video))
-		}
+		playback, err := startRoomSource(ctx, s, cache, state, volume, showVideo)
 		if err != nil {
 			return err
 		}
@@ -84,6 +93,11 @@ func (p *roomPlayback) sync(ctx context.Context, s *Service, client *room.Client
 		p.finished = result
 		p.deadline = time.Now().Add(35 * time.Second)
 		status("Parça: " + p.video)
+	} else if p.showVideo != showVideo {
+		p.syncPendingMode(ctx, s, cache, state, volume, showVideo, status)
+	} else {
+		p.closePending()
+		p.pendingFailedFor = nil
 	}
 	if p.failed {
 		return nil
@@ -184,6 +198,107 @@ func playbackWaiting(state RoomState) bool {
 
 func gateStatusText(gate *room.Gate) string {
 	return fmt.Sprintf("Başlamak için bekleniyor · %d/%d hazır · %d sn", gate.Ready, gate.Total, int(math.Ceil(gate.ExpiresIn)))
+}
+
+func startRoomSource(ctx context.Context, s *Service, cache *roomAudioCache, state RoomState, volume int, showVideo bool) (*Playback, error) {
+	mode := PlaybackMode{Video: showVideo, Position: state.Position}
+	if state.Source != "" {
+		settings, err := loadSettings()
+		if err != nil {
+			return nil, err
+		}
+		return startPlaybackSource(ctx, state.Source, volume, mode, true, true, settings)
+	}
+	return s.startPlayback(ctx, state.Video, volume, mode, true, cache.path(state.Video))
+}
+
+func (p *roomPlayback) syncPendingMode(ctx context.Context, s *Service, cache *roomAudioCache, state RoomState, volume int, showVideo bool, status func(string)) {
+	if p.pendingFailedFor != nil && *p.pendingFailedFor == showVideo {
+		return
+	}
+	if p.pending == nil || p.pending.showVideo != showVideo {
+		p.closePending()
+		p.pendingFailedFor = nil
+		nextPlayback, err := startRoomSource(ctx, s, cache, state, volume, showVideo)
+		if err != nil {
+			failed := showVideo
+			p.pendingFailedFor = &failed
+			status("Video geçişi başlatılamadı; mevcut oynatma sürüyor.")
+			return
+		}
+		result := make(chan error, 1)
+		go func() { result <- nextPlayback.Wait(ctx) }()
+		p.pending = &pendingRoomPlayback{
+			playback:  nextPlayback,
+			finished:  result,
+			showVideo: showVideo,
+			deadline:  time.Now().Add(35 * time.Second),
+		}
+		return
+	}
+
+	select {
+	case err := <-p.pending.finished:
+		p.closePending()
+		if err != nil {
+			failed := showVideo
+			p.pendingFailedFor = &failed
+			status("Video geçişi açılamadı; mevcut oynatma sürüyor.")
+		}
+		return
+	default:
+	}
+
+	if time.Now().After(p.pending.deadline) {
+		p.closePending()
+		failed := showVideo
+		p.pendingFailedFor = &failed
+		status("Video geçişi zaman aşımına uğradı; mevcut oynatma sürüyor.")
+		return
+	}
+
+	if _, err := p.pending.playback.Position(ctx); err != nil {
+		return
+	}
+	if p.pending.showVideo {
+		seekable, sErr := p.pending.playback.player.IsSeekable(ctx)
+		dur, dErr := p.pending.playback.player.Duration(ctx)
+		if (sErr != nil && dErr != nil) || (sErr == nil && !seekable && (dErr != nil || dur <= 0)) {
+			return
+		}
+	}
+
+	// New mpv is ready: align to current room position, hand off, and close old mpv.
+	target := state.Position
+	if curPos, err := p.playback.Position(ctx); err == nil && math.Abs(curPos-target) < 1.5 {
+		target = curPos
+	}
+	_ = p.pending.playback.Volume(ctx, volume)
+	_ = p.pending.playback.player.SeekTo(ctx, target)
+	waiting := playbackWaiting(state)
+	if err := p.pending.playback.Pause(ctx, waiting); err != nil {
+		p.closePending()
+		failed := showVideo
+		p.pendingFailedFor = &failed
+		return
+	}
+
+	old := p.playback
+	p.playback = p.pending.playback
+	p.finished = p.pending.finished
+	p.showVideo = p.pending.showVideo
+	p.pending = nil
+	p.pendingFailedFor = nil
+	p.volume = volume
+	p.paused = waiting
+	p.ready = true
+	p.lastGateOSD = ""
+	p.revision = state.Revision
+	p.roomSeekPosition, p.lastRoomSeek = target, time.Now()
+	p.deadline = time.Now().Add(35 * time.Second)
+	if old != nil {
+		old.Close()
+	}
 }
 
 func (p *roomPlayback) skip(status func(string), err error) {

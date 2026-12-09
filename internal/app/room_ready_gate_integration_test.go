@@ -172,3 +172,81 @@ func TestReadyGateTwoClientsStartTogether(t *testing.T) {
 		}
 	}
 }
+
+func TestRoomSeamlessVideoToggleHandoff(t *testing.T) {
+	for _, name := range []string{"ffmpeg", "mpv"} {
+		if _, err := exec.LookPath(name); err != nil {
+			t.Skipf("%s unavailable: %v", name, err)
+		}
+	}
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	paths, err := config.ResolvePaths()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Dir(paths.Config), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(paths.Config, []byte("[player]\nmpv_extra_args = [\"--vo=null\", \"--ao=null\"]\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
+	defer cancel()
+	clip := filepath.Join(t.TempDir(), "handoff.mp4")
+	ffmpeg := exec.CommandContext(ctx, "ffmpeg", "-v", "error",
+		"-f", "lavfi", "-i", "color=c=red:s=64x64:r=25:d=8",
+		"-f", "lavfi", "-i", "anullsrc=r=44100:cl=mono",
+		"-t", "8", "-c:v", "mpeg4", "-c:a", "aac", clip)
+	if out, err := ffmpeg.CombinedOutput(); err != nil {
+		t.Fatalf("MP4 fixture: %v: %s", err, out)
+	}
+	mediaSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.ServeFile(w, r, clip)
+	}))
+	defer mediaSrv.Close()
+
+	var playback roomPlayback
+	defer playback.close()
+	state := RoomState{
+		Video: "web-handoff", Source: mediaSrv.URL + "/handoff.mp4",
+		TrackSequence: 1, Paused: false, Position: 1.0, Revision: 1,
+	}
+	ticker := time.NewTicker(50 * time.Millisecond)
+	defer ticker.Stop()
+
+	// First get audio-only playback ready.
+	for !playback.ready {
+		if err := playback.sync(ctx, nil, nil, nil, state, 50, false, func(string) {}); err != nil {
+			t.Fatal(err)
+		}
+		select {
+		case <-ctx.Done():
+			t.Fatal("audio playback did not become ready")
+		case <-ticker.C:
+		}
+	}
+	oldPtr := playback.playback
+
+	// Toggle video ON: old playback must remain alive on the first tick while pending loads, then hand off.
+	if err := playback.sync(ctx, nil, nil, nil, state, 50, true, func(string) {}); err != nil {
+		t.Fatal(err)
+	}
+	if playback.playback != oldPtr || playback.pending == nil {
+		t.Fatalf("expected old playback to stay alive while pending video loads (same=%t pending=%v)", playback.playback == oldPtr, playback.pending != nil)
+	}
+	for playback.pending != nil {
+		state.Position += 0.05
+		if err := playback.sync(ctx, nil, nil, nil, state, 50, true, func(string) {}); err != nil {
+			t.Fatal(err)
+		}
+		select {
+		case <-ctx.Done():
+			t.Fatal("seamless video handoff did not complete")
+		case <-ticker.C:
+		}
+	}
+	if !playback.showVideo || playback.playback == nil || playback.playback == oldPtr {
+		t.Fatalf("expected promoted video playback: showVideo=%t same=%t", playback.showVideo, playback.playback == oldPtr)
+	}
+}

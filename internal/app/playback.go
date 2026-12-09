@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strconv"
+	"time"
 
 	"github.com/kaset-player/kaset/internal/config"
 	"github.com/kaset-player/kaset/internal/library"
@@ -151,6 +152,36 @@ func (p *Playback) Pause(ctx context.Context, paused bool) error {
 // Seek changes the playback position by seconds.
 func (p *Playback) Seek(ctx context.Context, seconds int) error {
 	return p.player.Seek(ctx, seconds)
+}
+
+// SeekTo moves playback to an absolute position in seconds.
+func (p *Playback) SeekTo(ctx context.Context, seconds float64) error {
+	return p.player.SeekTo(ctx, seconds)
+}
+
+// WaitReady waits until mpv has loaded the media and can report its position.
+func (p *Playback) WaitReady(ctx context.Context, video bool) error {
+	waitCtx, cancel := context.WithTimeout(ctx, 35*time.Second)
+	defer cancel()
+	ticker := time.NewTicker(40 * time.Millisecond)
+	defer ticker.Stop()
+	for {
+		if _, err := p.Position(waitCtx); err == nil {
+			if !video {
+				return nil
+			}
+			seekable, sErr := p.player.IsSeekable(waitCtx)
+			dur, dErr := p.player.Duration(waitCtx)
+			if (sErr == nil && seekable) || (dErr == nil && dur > 0) {
+				return nil
+			}
+		}
+		select {
+		case <-waitCtx.Done():
+			return waitCtx.Err()
+		case <-ticker.C:
+		}
+	}
 }
 
 // Volume sets the playback volume.
