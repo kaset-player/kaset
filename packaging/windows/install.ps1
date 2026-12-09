@@ -111,12 +111,12 @@ try {
     $link.WorkingDirectory = $app
     $link.Save()
     $powershell = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
-    $uninstall = Join-Path $app 'uninstall.ps1'
+    $uninstallScript = Join-Path $app 'uninstall.ps1'
     New-Item -Path $registry -Force | Out-Null
     Set-ItemProperty -Path $registry -Name DisplayName -Value 'Kaset'
     Set-ItemProperty -Path $registry -Name DisplayVersion -Value $Version
     Set-ItemProperty -Path $registry -Name InstallLocation -Value $app
-    Set-ItemProperty -Path $registry -Name UninstallString -Value ('"{0}" -NoProfile -ExecutionPolicy Bypass -File "{1}" -Uninstall' -f $powershell, $uninstall)
+    Set-ItemProperty -Path $registry -Name UninstallString -Value ('"{0}" -NoProfile -ExecutionPolicy Bypass -File "{1}" -Uninstall' -f $powershell, $uninstallScript)
     New-ItemProperty -Path $registry -Name NoModify -Value 1 -PropertyType DWord -Force | Out-Null
     New-ItemProperty -Path $registry -Name NoRepair -Value 1 -PropertyType DWord -Force | Out-Null
 
