@@ -14,14 +14,21 @@ type Playlist struct {
 	Count   int    `json:"track_count"`
 }
 
-// Track is the stored metadata for a YouTube video.
+// Track is the stored metadata for a YouTube or local audio track.
 type Track struct {
 	ID        string
 	Title     string
 	Artist    string
+	Album     string
 	Duration  float64
 	Thumbnail string
+	ThumbPath string
 	Path      string
+	Source    string
+	FileSize  int64
+	FileMtime int64
+	SHA256    string
+	Missing   bool
 }
 
 // CreatePlaylist saves an empty local playlist.

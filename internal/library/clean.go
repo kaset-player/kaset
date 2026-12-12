@@ -15,9 +15,10 @@ type Orphan struct {
 const unreferenced = ` NOT EXISTS (SELECT 1 FROM playlist_tracks WHERE track_id=tracks.id)`
 
 // Orphans lists downloaded tracks that are absent from all playlists.
+// Local user-owned tracks are never considered orphans.
 func (s *Store) Orphans(ctx context.Context) ([]Orphan, error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT id,file_path FROM tracks
-		WHERE file_path IS NOT NULL AND`+unreferenced+` ORDER BY id`)
+		WHERE file_path IS NOT NULL AND source != 'local' AND`+unreferenced+` ORDER BY id`)
 	if err != nil {
 		return nil, err
 	}
@@ -41,7 +42,7 @@ func (s *Store) CleanOrphan(ctx context.Context, item Orphan, remove func(string
 	}
 	defer func() { _ = tx.Rollback() }()
 	var path string
-	err = tx.QueryRowContext(ctx, `SELECT file_path FROM tracks WHERE id=? AND file_path=? AND`+unreferenced, item.ID, item.Path).Scan(&path)
+	err = tx.QueryRowContext(ctx, `SELECT file_path FROM tracks WHERE id=? AND file_path=? AND source != 'local' AND`+unreferenced, item.ID, item.Path).Scan(&path)
 	if errors.Is(err, sql.ErrNoRows) {
 		return false, nil
 	}
