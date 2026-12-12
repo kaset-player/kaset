@@ -152,7 +152,7 @@ func validMemberPath(path string) bool {
 func roomResponseError(res *http.Response, fallback string) error {
 	switch res.StatusCode {
 	case http.StatusBadRequest, http.StatusForbidden, http.StatusTooManyRequests, http.StatusConflict,
-		http.StatusUnsupportedMediaType, http.StatusServiceUnavailable:
+		http.StatusUnsupportedMediaType, http.StatusUpgradeRequired, http.StatusServiceUnavailable:
 		message, err := io.ReadAll(io.LimitReader(res.Body, 256))
 		if err == nil && strings.TrimSpace(string(message)) != "" {
 			return fmt.Errorf("%s", cleanChatText(string(message)))

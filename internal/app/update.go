@@ -79,6 +79,39 @@ func (s *Service) SkipUpdate(ver string) error {
 	return (&update.Checker{StatePath: statePath}).Skip(ver)
 }
 
+// ErrPeerBlocked indicates the remote room server is below a critical compatibility threshold.
+var ErrPeerBlocked = errors.New("oda sunucusu kritik güvenlik eşiğinin altında")
+
+var peerBlockGrace = 8 * time.Second
+
+// PeerBlock returns a block reason only when the cached signed manifest has severity=critical
+// and a block_below_peer threshold above serverVersion.
+func (s *Service) PeerBlock(serverVersion string) string {
+	statePath, err := updateStatePath()
+	if err != nil {
+		return ""
+	}
+	st, err := update.LoadState(statePath)
+	if err != nil || st.Manifest == nil || !time.Now().Before(st.Manifest.ExpiresAt) {
+		return ""
+	}
+	if st.Manifest.Severity != "critical" {
+		return ""
+	}
+	block := st.Manifest.Compat.BlockBelowPeer
+	if block == nil || *block == "" {
+		return ""
+	}
+	if !protocol.IsBelowVersion(serverVersion, *block) {
+		return ""
+	}
+	label := serverVersion
+	if label == "" {
+		label = "bilinmiyor"
+	}
+	return fmt.Sprintf("Bu sunucu kritik güvenlik eşiğinin altında (%s < %s). Bağlantı 8 sn içinde kapatılacak.", label, *block)
+}
+
 // PeerWarning checks a room server's version against the client's cached signed manifest.
 func (s *Service) PeerWarning(serverVersion string) string {
 	statePath, err := updateStatePath()

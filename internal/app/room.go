@@ -74,6 +74,17 @@ func (s *Service) followRoom(ctx context.Context, client *room.Client, status fu
 	if err != nil {
 		return err
 	}
+	if reason := s.PeerBlock(state.ServerVersion); reason != "" {
+		if status != nil {
+			status(reason)
+		}
+		select {
+		case <-ctx.Done():
+			return nil
+		case <-time.After(peerBlockGrace):
+		}
+		return fmt.Errorf("%w: %s", ErrPeerBlocked, reason)
+	}
 	prefs, err := s.Preferences()
 	if err != nil {
 		return err
