@@ -60,7 +60,8 @@ func (m *dashboard) useWideNav(width, height int) bool {
 func (m *dashboard) renderWideBody(width, capacity int) []string {
 	th := m.activeTheme()
 	divider := th.Border.Render(" │ ")
-	centerWidth := max(20, width-navColumnWidth-3)
+	// Leave 1 column of right-edge margin so wide emojis or cover art never trigger terminal line-wrap.
+	centerWidth := max(20, width-navColumnWidth-4)
 
 	nav := make([]string, capacity)
 	for i := 0; i < capacity; i++ {
@@ -85,7 +86,7 @@ func (m *dashboard) renderWideBody(width, capacity int) []string {
 	center := m.bodyLines(centerWidth, capacity)
 	lines := make([]string, capacity)
 	for i := 0; i < capacity; i++ {
-		lines[i] = padCells(nav[i], navColumnWidth) + divider + padCells(center[i], centerWidth)
+		lines[i] = padCells(nav[i], navColumnWidth) + divider + ansi.Truncate(center[i], centerWidth, "…")
 	}
 	return lines
 }
