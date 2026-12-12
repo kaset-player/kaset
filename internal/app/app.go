@@ -6,12 +6,14 @@ import (
 	"sync"
 
 	"github.com/kaset-player/kaset/internal/config"
+	"github.com/kaset-player/kaset/internal/localmedia"
 	"github.com/kaset-player/kaset/internal/youtube"
 )
 
 // Service provides kaset's use cases to the user interfaces.
 type Service struct {
 	youtube       *youtube.Client
+	localRunner   localmedia.Runner
 	downloadOnce  sync.Once
 	downloadSlots chan struct{}
 }
@@ -51,6 +53,7 @@ type Preferences struct {
 	AudioFormat     string
 	MusicDir        string
 	BrowserCookies  bool
+	ShareLocalHash  bool
 }
 
 // Preferences reads the user interface settings.
@@ -69,6 +72,7 @@ func (s *Service) Preferences() (Preferences, error) {
 		AudioFormat:     settings.AudioFormat,
 		MusicDir:        settings.MusicDir,
 		BrowserCookies:  settings.YouTube.CookiesFromBrowser != "",
+		ShareLocalHash:  settings.LocalMedia.ShareHash,
 	}, nil
 }
 

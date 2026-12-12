@@ -3,6 +3,7 @@ package tui
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"time"
 
@@ -107,6 +108,10 @@ type (
 	dashboardCover  struct{ id, text string }
 	playlistChanged struct{ err error }
 	operationErr    struct{ err error }
+	localScanMsg    struct {
+		summary app.LocalScanSummary
+		err     error
+	}
 	dashboardTick   struct{}
 	updateNoticeMsg struct {
 		notice app.UpdateNotice
@@ -462,6 +467,14 @@ func (m *dashboard) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.status = "Playlist güncellendi."
 			return m, m.loadTab()
 		}
+	case localScanMsg:
+		if msg.err != nil {
+			m.status = msg.err.Error()
+		} else {
+			m.status = fmt.Sprintf("Yerel tarama: %d yeni, %d güncellendi, %d atlandı, %d kayıp.",
+				msg.summary.Added, msg.summary.Updated, msg.summary.Skipped, msg.summary.Missing)
+			return m, m.loadTab()
+		}
 	case operationErr:
 		if msg.err != nil {
 			m.status = msg.err.Error()
@@ -593,6 +606,31 @@ func (m *dashboard) key(key tea.KeyMsg) tea.Cmd {
 					return nil
 				}
 				return func() tea.Msg { return playlistChanged{m.svc.CreatePlaylist(m.ctx, name)} }
+			}
+		}
+	case "F":
+		if m.tab == libraryTab {
+			m.prompt, m.input = localFolderPrompt, ""
+			m.promptAction = func(dir string) tea.Cmd {
+				if dir == "" {
+					return nil
+				}
+				m.status = localScanningStatus
+				return func() tea.Msg {
+					if _, err := m.svc.AddLocalFolder(m.ctx, dir); err != nil {
+						return localScanMsg{err: err}
+					}
+					summary, err := m.svc.ScanLocalFolders(m.ctx)
+					return localScanMsg{summary: summary, err: err}
+				}
+			}
+		}
+	case "S":
+		if m.tab == libraryTab {
+			m.status = localScanningStatus
+			return func() tea.Msg {
+				summary, err := m.svc.ScanLocalFolders(m.ctx)
+				return localScanMsg{summary: summary, err: err}
 			}
 		}
 	case "enter":

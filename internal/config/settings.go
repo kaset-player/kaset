@@ -82,6 +82,9 @@ type Settings struct {
 	UI struct {
 		Theme string `toml:"theme"`
 	} `toml:"ui"`
+	LocalMedia struct {
+		ShareHash bool `toml:"share_hash"`
+	} `toml:"local_media"`
 	MusicDir    string `toml:"music_dir"`
 	AudioFormat string `toml:"audio_format"`
 	SearchLimit int    `toml:"search_limit"`
@@ -97,6 +100,7 @@ func Load(path string) (Settings, error) {
 	settings.Thumbnails.Protocol = "auto"
 	settings.Update.Mode = "notify"
 	settings.UI.Theme = "default"
+	settings.LocalMedia.ShareHash = true
 	if _, err := toml.DecodeFile(path, &settings); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return Settings{}, fmt.Errorf("yapılandırma okunamadı %q: %w", path, err)
 	}

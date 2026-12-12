@@ -9,6 +9,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/kaset-player/kaset/internal/config"
+	"github.com/kaset-player/kaset/internal/localmedia"
 	"github.com/kaset-player/kaset/internal/room"
 	"github.com/kaset-player/kaset/internal/youtube"
 )
@@ -325,6 +326,9 @@ func (s *Service) QueueRoomTracks(ctx context.Context, invite string, results []
 	}
 	tracks := make([]room.Track, 0, len(results))
 	for _, result := range results {
+		if localmedia.IsLocalID(result.ID) {
+			return errors.New("yerel şarkıların odaya eklenmesi henüz bu sürümde desteklenmiyor")
+		}
 		tracks = append(tracks, room.Track{
 			Video: result.ID, Title: roomMetadata(result.Title), Artist: roomMetadata(result.Artist),
 			Album: roomMetadata(result.Album), Thumbnail: room.ThumbnailURL(result.ID), Duration: min(7*24*3600, max(0, result.Duration)),

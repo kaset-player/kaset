@@ -141,3 +141,9 @@ const (
 	videoShortcut = "v Video"
 	videoHelp     = "v  Videoyu aç / kapat"
 )
+
+const (
+	localFolderPrompt   = "Yerel müzik klasörü yolu"
+	localScanningStatus = "Yerel müzik klasörleri taranıyor…"
+	localLibraryHelp    = "F  Yerel klasör ekle   S  Yerel klasörleri tara (Kütüphane)"
+)

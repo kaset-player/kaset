@@ -29,6 +29,10 @@ func (m *dashboard) settingsRows() []string {
 	if musicDir == "" {
 		musicDir = "~/Music/kaset"
 	}
+	shareHash := "Kapalı"
+	if m.prefs.ShareLocalHash {
+		shareHash = "Açık (SHA-256)"
+	}
 	return []string{
 		fmt.Sprintf("Tema               · %s (Enter ile değiştir)", themeName),
 		fmt.Sprintf("Renk modu          · %s", colorMode),
@@ -36,6 +40,7 @@ func (m *dashboard) settingsRows() []string {
 		fmt.Sprintf("Ses biçimi         · %s", audioFormat),
 		fmt.Sprintf("Müzik dizini       · %s", musicDir),
 		fmt.Sprintf("Tarayıcı çerezleri · %s", cookies),
+		fmt.Sprintf("Yerel özet paylaşım· %s", shareHash),
 		fmt.Sprintf("Ses seviyesi       · %d%%", m.volume),
 	}
 }

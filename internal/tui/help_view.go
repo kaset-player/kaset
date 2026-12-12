@@ -30,6 +30,7 @@ func (m *dashboard) helpRows() []string {
 		"Enter  Çal         Space  Duraklat / devam",
 		"n/p  Sonraki / önceki   ←/→  Sar   +/−  Ses",
 		"s  Karıştır   r  Tekrar   d  İndir",
+		localLibraryHelp,
 		"a  Playlist’e ekle   x  Çıkar   o  Offline yap",
 		"c  Playlist oluştur   e  Seçili şarkıyı odaya ekle",
 		"E  Açık playlist’i odaya ekle",

@@ -12,6 +12,7 @@ import (
 
 	"github.com/kaset-player/kaset/internal/config"
 	"github.com/kaset-player/kaset/internal/library"
+	"github.com/kaset-player/kaset/internal/localmedia"
 	"github.com/kaset-player/kaset/internal/player"
 	"github.com/kaset-player/kaset/internal/queue"
 	"github.com/kaset-player/kaset/internal/youtube"
@@ -44,6 +45,9 @@ func (s *Service) StartPlaybackAt(ctx context.Context, id string, volume int, mo
 }
 
 func (s *Service) startPlayback(ctx context.Context, id string, volume int, mode PlaybackMode, syncRoom bool, cachedPath string) (*Playback, error) {
+	if localmedia.IsLocalID(id) {
+		return s.startLocalPlayback(ctx, id, volume, mode, syncRoom)
+	}
 	valid, err := youtube.VideoID(id)
 	if err != nil {
 		return nil, err
@@ -68,6 +72,68 @@ func (s *Service) startPlayback(ctx context.Context, id string, volume int, mode
 		source = cachedPath
 	}
 	return startPlaybackSource(ctx, source, volume, mode, syncRoom, false, settings)
+}
+
+func (s *Service) startLocalPlayback(ctx context.Context, id string, volume int, mode PlaybackMode, syncRoom bool) (*Playback, error) {
+	db, err := openLibrary(ctx)
+	if err != nil {
+		return nil, err
+	}
+	track, err := db.TrackByID(ctx, id)
+	_ = db.Close()
+	if err != nil {
+		return nil, fmt.Errorf("yerel şarkı bulunamadı: %w", err)
+	}
+	if track.Missing || !regularFile(track.Path) {
+		return nil, errors.New("yerel dosya diskte bulunamadı")
+	}
+	if !localmedia.IsAllowedExtension(track.Path) {
+		return nil, localmedia.ErrUnsupportedFormat
+	}
+	settings, err := loadSettings()
+	if err != nil {
+		return nil, err
+	}
+	mode.Video = false
+	dir, err := config.NewRuntimeDir()
+	if err != nil {
+		return nil, err
+	}
+	args := localPlaybackLaunchArgs(settings, mode, syncRoom)
+	session, err := player.Start(ctx, filepath.Join(dir, "mpv.sock"), args...)
+	if err != nil {
+		_ = os.RemoveAll(dir)
+		return nil, err
+	}
+	p := &Playback{player.New(session), session, dir}
+	if err := p.player.Volume(ctx, volume); err != nil {
+		p.Close()
+		return nil, err
+	}
+	if err := p.player.Load(ctx, track.Path); err != nil {
+		p.Close()
+		return nil, fmt.Errorf("yerel oynatma başlatılamadı: %w", err)
+	}
+	return p, nil
+}
+
+func localPlaybackLaunchArgs(settings config.Settings, mode PlaybackMode, syncRoom bool) []string {
+	args := playerArgs(settings)
+	args = append(args,
+		"--no-config",
+		"--ytdl=no",
+		"--load-unsafe-playlists=no",
+	)
+	if mode.Paused || syncRoom {
+		args = append(args, "--pause")
+	}
+	if syncRoom {
+		args = append(args, "--keep-open=yes")
+	}
+	if mode.Position > 0 {
+		args = append(args, "--start="+strconv.FormatFloat(mode.Position, 'f', 3, 64))
+	}
+	return args
 }
 
 func startPlaybackSource(ctx context.Context, source string, volume int, mode PlaybackMode, syncRoom, external bool, settings config.Settings) (*Playback, error) {
@@ -220,9 +286,13 @@ func (s *Service) LibraryResults(ctx context.Context) ([]youtube.Result, error) 
 func resultsFromTracks(tracks []library.Track) []youtube.Result {
 	results := make([]youtube.Result, 0, len(tracks))
 	for _, track := range tracks {
+		watchURL := youtube.WatchURL(track.ID)
+		if track.Source == "local" || localmedia.IsLocalID(track.ID) {
+			watchURL = ""
+		}
 		results = append(results, youtube.Result{
 			ID: track.ID, Title: track.Title, Artist: track.Artist,
-			Duration: track.Duration, Thumbnail: track.Thumbnail, URL: youtube.WatchURL(track.ID),
+			Duration: track.Duration, Thumbnail: track.Thumbnail, URL: watchURL,
 		})
 	}
 	return results
