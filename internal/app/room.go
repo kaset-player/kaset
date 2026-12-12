@@ -325,9 +325,25 @@ func (s *Service) QueueRoomTracks(ctx context.Context, invite string, results []
 		return err
 	}
 	tracks := make([]room.Track, 0, len(results))
+	checkedLocalCap := false
 	for _, result := range results {
 		if localmedia.IsLocalID(result.ID) {
-			return errors.New("yerel şarkıların odaya eklenmesi henüz bu sürümde desteklenmiyor")
+			if !checkedLocalCap {
+				state, stateErr := client.State(ctx)
+				if stateErr != nil {
+					return stateErr
+				}
+				if !state.LocalMedia {
+					return ErrRoomLocalMediaUnsupported
+				}
+				checkedLocalCap = true
+			}
+			localTrack, buildErr := s.buildRoomLocalTrack(ctx, result.ID)
+			if buildErr != nil {
+				return buildErr
+			}
+			tracks = append(tracks, localTrack)
+			continue
 		}
 		tracks = append(tracks, room.Track{
 			Video: result.ID, Title: roomMetadata(result.Title), Artist: roomMetadata(result.Artist),

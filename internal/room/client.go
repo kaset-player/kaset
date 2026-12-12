@@ -77,6 +77,7 @@ func (c *Client) request(ctx context.Context, method string, body io.Reader) (St
 	}
 	req.Header.Set("Authorization", "Bearer "+c.token)
 	req.Header.Set(externalMediaHeader, "1")
+	req.Header.Set(localMediaHeader, "1")
 	req.Header.Set(readyGateHeader, "1")
 	req.Header.Set(clientVersionHeader, version.Number)
 	if body != nil {
@@ -104,7 +105,8 @@ func (c *Client) request(ctx context.Context, method string, body io.Reader) (St
 	}
 	var state State
 	err = json.NewDecoder(io.LimitReader(res.Body, 1024<<10)).Decode(&state)
-	if err != nil || (state.Video != "" && !validMedia(state.Video, state.Source)) || (state.Video == "" && state.Source != "") || state.Position < 0 || math.IsInf(state.Position, 0) || state.StartsIn < 0 || state.StartsIn > 10 || state.Revision == 0 {
+	activeValid := state.Video == "" || validTrackMedia(Track{Video: state.Video, Source: state.Source, Local: state.Local})
+	if err != nil || !activeValid || (state.Video == "" && (state.Source != "" || state.Local != nil)) || state.Position < 0 || math.IsInf(state.Position, 0) || state.StartsIn < 0 || state.StartsIn > 10 || state.Revision == 0 {
 		return State{}, fmt.Errorf("oda durumu okunamadı")
 	}
 	if state.Gate != nil {
@@ -114,7 +116,7 @@ func (c *Client) request(ctx context.Context, method string, body io.Reader) (St
 		}
 	}
 	for _, track := range state.Queue {
-		if track.Source != "" && !validMedia(track.Video, track.Source) {
+		if (track.Source != "" || track.Local != nil) && !validTrackMedia(track) {
 			return State{}, fmt.Errorf("oda durumu okunamadı")
 		}
 	}

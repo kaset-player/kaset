@@ -6,6 +6,7 @@ import (
 	"math"
 	"time"
 
+	"github.com/kaset-player/kaset/internal/localmedia"
 	"github.com/kaset-player/kaset/internal/room"
 )
 
@@ -27,6 +28,7 @@ type roomPlayback struct {
 	lastGateOSD                      string
 	deadline                         time.Time
 	paused, failed, reportedDuration bool
+	localMissing                     bool
 	volume                           int
 	showVideo, ready                 bool
 	seekPendingUntil                 time.Time
@@ -47,6 +49,7 @@ func (p *roomPlayback) close() {
 	p.closePending()
 	p.pendingFailedFor = nil
 	p.ready = false
+	p.localMissing = false
 	p.lastGateOSD = ""
 	p.seekPendingUntil, p.lastRoomSeek = time.Time{}, time.Time{}
 	if p.playback != nil {
@@ -80,19 +83,63 @@ func (p *roomPlayback) sync(ctx context.Context, s *Service, client *room.Client
 		p.showVideo = showVideo
 		p.video, p.trackSequence = state.Video, state.TrackSequence
 		p.revision, p.paused, p.reportedDuration = 0, true, false
-		playback, err := startRoomSource(ctx, s, cache, state, volume, showVideo)
-		if err != nil {
-			return err
+		if state.Local != nil {
+			match, matchErr := s.ResolveRoomLocalTrack(ctx, state.Local)
+			if matchErr != nil || match.Kind == localmedia.MatchNone || !match.Approved {
+				p.localMissing = true
+				p.ready = true
+				if matchErr == nil && match.Kind == localmedia.MatchProbable && !match.Approved {
+					status("Olası yerel eşleşme (onay gerekli): " + match.CandidateTitle)
+				} else {
+					status("Dosya yok: " + state.Title)
+				}
+				if shouldSendReady(state, p.readySentSeq) {
+					if _, rErr := client.Ready(ctx, state.TrackSequence); rErr == nil {
+						p.readySentSeq = state.TrackSequence
+					}
+				}
+				return nil
+			}
+			playback, err := s.startLocalPlayback(ctx, match.TrackID, volume, PlaybackMode{Position: state.Position}, true)
+			if err != nil {
+				p.localMissing = true
+				p.ready = true
+				status("Dosya yok: " + state.Title)
+				if shouldSendReady(state, p.readySentSeq) {
+					if _, rErr := client.Ready(ctx, state.TrackSequence); rErr == nil {
+						p.readySentSeq = state.TrackSequence
+					}
+				}
+				return nil
+			}
+			p.failed, p.volume, p.playback = false, volume, playback
+			result := make(chan error, 1)
+			go func() { result <- playback.Wait(ctx) }()
+			p.finished = result
+			p.deadline = time.Now().Add(35 * time.Second)
+			status("Yerel parça: " + state.Title)
+		} else {
+			playback, err := startRoomSource(ctx, s, cache, state, volume, showVideo)
+			if err != nil {
+				return err
+			}
+			if p.failed {
+				status("")
+			}
+			p.failed, p.volume, p.playback = false, volume, playback
+			result := make(chan error, 1)
+			go func() { result <- playback.Wait(ctx) }()
+			p.finished = result
+			p.deadline = time.Now().Add(35 * time.Second)
+			status("Parça: " + p.video)
 		}
-		if p.failed {
-			status("")
+	} else if p.localMissing {
+		if shouldSendReady(state, p.readySentSeq) {
+			if _, rErr := client.Ready(ctx, state.TrackSequence); rErr == nil {
+				p.readySentSeq = state.TrackSequence
+			}
 		}
-		p.failed, p.volume, p.playback = false, volume, playback
-		result := make(chan error, 1)
-		go func() { result <- playback.Wait(ctx) }()
-		p.finished = result
-		p.deadline = time.Now().Add(35 * time.Second)
-		status("Parça: " + p.video)
+		return nil
 	} else if p.showVideo != showVideo {
 		p.syncPendingMode(ctx, s, cache, state, volume, showVideo, status)
 	} else {
