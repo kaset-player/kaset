@@ -84,6 +84,24 @@ func TestMouseNavigationAndSidebarTabSwitch(t *testing.T) {
 	if m.tab != settingsTab {
 		t.Fatalf("sidebar click tab = %d, want %d", m.tab, settingsTab)
 	}
+
+	// Wide layout top header should not repeat all 7 tabs.
+	wideHeader := ansi.Strip(strings.Split(m.View(), "\n")[0])
+	if strings.Contains(wideHeader, "1 Ara") || strings.Contains(wideHeader, "2 Kütüphane") {
+		t.Fatalf("wide header must not duplicate sidebar tabs: %q", wideHeader)
+	}
+
+	// Narrow layout hides sidebar and makes top header tabs clickable at Y=0.
+	m.width, m.height, m.tab = 80, 24, searchTab
+	_, spans := m.renderHeader(m.width, m.height)
+	if len(spans) != len(dashboardTabs) {
+		t.Fatalf("expected %d header tab spans in narrow layout, got %d", len(dashboardTabs), len(spans))
+	}
+	target := spans[libraryTab]
+	_, _ = m.Update(tea.MouseMsg{Button: tea.MouseButtonLeft, Action: tea.MouseActionPress, X: target.start, Y: 0})
+	if m.tab != libraryTab {
+		t.Fatalf("narrow header click tab = %d, want %d", m.tab, libraryTab)
+	}
 }
 
 func TestSettingsTabThemeCycleAndNoColor(t *testing.T) {

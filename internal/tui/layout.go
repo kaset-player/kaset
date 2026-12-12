@@ -3,7 +3,43 @@ package tui
 import (
 	"fmt"
 	"strings"
+
+	"github.com/charmbracelet/x/ansi"
 )
+
+type tabHitSpan struct {
+	tab   int
+	start int
+	end   int
+}
+
+func (m *dashboard) renderHeader(width, height int) (string, []tabHitSpan) {
+	th := m.activeTheme()
+	if m.useWideNav(width, height) {
+		return th.Accent.Render("kaset") + "  " + th.Muted.Render("·  "+dashboardTabs[m.tab]), nil
+	}
+	tabs := make([]string, 0, len(dashboardTabs))
+	spans := make([]tabHitSpan, 0, len(dashboardTabs))
+	col := ansi.StringWidth("kaset  ")
+	for i, name := range dashboardTabs {
+		raw := fmt.Sprintf("%d %s", i+1, name)
+		if width < 86 && i != m.tab {
+			raw = fmt.Sprint(i + 1)
+		}
+		if i == m.tab {
+			raw = "[" + raw + "]"
+		}
+		w := ansi.StringWidth(raw)
+		spans = append(spans, tabHitSpan{tab: i, start: col, end: col + w})
+		col += w + 2
+		if i == m.tab {
+			tabs = append(tabs, th.Accent.Render(raw))
+		} else {
+			tabs = append(tabs, raw)
+		}
+	}
+	return th.Accent.Render("kaset") + "  " + strings.Join(tabs, "  "), spans
+}
 
 const (
 	wideLayoutMinWidth = 110

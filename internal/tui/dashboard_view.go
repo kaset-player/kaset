@@ -34,18 +34,7 @@ func (m *dashboard) View() string {
 		return fitDashboardLines(footer[:min(height, len(footer))], width)
 	}
 
-	tabs := make([]string, 0, len(dashboardTabs))
-	for i, name := range dashboardTabs {
-		label := fmt.Sprintf("%d %s", i+1, name)
-		if width < 86 && i != m.tab {
-			label = fmt.Sprint(i + 1)
-		}
-		if i == m.tab {
-			label = th.Accent.Render("[" + label + "]")
-		}
-		tabs = append(tabs, label)
-	}
-	header := th.Accent.Render("kaset") + "  " + strings.Join(tabs, "  ")
+	header, _ := m.renderHeader(width, height)
 	lines := []string{header, m.sectionLine(), th.Border.Render(strings.Repeat("─", width))}
 	capacity := height - 6
 	showRoomPanels := capacity > 0 && m.tab == roomTab && !m.help && m.room.state.SupportsChat()

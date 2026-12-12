@@ -51,6 +51,16 @@ func (m *dashboard) handleLeftClick(x, y int) tea.Cmd {
 	if m.height >= 6 && y == m.height-1 {
 		return m.seekFromClick(x)
 	}
+	// Click on top tab bar in narrow layout (when left sidebar is hidden).
+	if y == 0 && !m.useWideNav(m.width, m.height) {
+		_, spans := m.renderHeader(max(1, m.width), max(1, m.height))
+		for _, span := range spans {
+			if x >= span.start && x < span.end {
+				return m.switchTab(span.tab)
+			}
+		}
+		return nil
+	}
 	// Body starts at row 3 (header, section, rule).
 	bodyRow := y - 3
 	if bodyRow < 0 {
@@ -63,12 +73,7 @@ func (m *dashboard) handleLeftClick(x, y int) tea.Cmd {
 	// Click on left navigation sidebar in wide layout.
 	if m.useWideNav(m.width, m.height) && x < navColumnWidth {
 		if bodyRow < len(dashboardTabs) {
-			m.accountPlaylistID = ""
-			m.tab, m.cursor, m.playlist = bodyRow, 0, ""
-			if m.showChat() {
-				m.room.chatRead = m.room.chatLatest
-			}
-			return tea.Batch(m.loadTab(), m.preview())
+			return m.switchTab(bodyRow)
 		}
 		return nil
 	}
@@ -117,4 +122,13 @@ func (m *dashboard) seekFromClick(x int) tea.Cmd {
 		})
 	}
 	return nil
+}
+
+func (m *dashboard) switchTab(tab int) tea.Cmd {
+	m.accountPlaylistID = ""
+	m.tab, m.cursor, m.playlist = tab, 0, ""
+	if m.showChat() {
+		m.room.chatRead = m.room.chatLatest
+	}
+	return tea.Batch(m.loadTab(), m.preview())
 }
