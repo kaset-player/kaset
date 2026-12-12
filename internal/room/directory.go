@@ -8,6 +8,8 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+
+	"github.com/kaset-player/kaset/internal/version"
 )
 
 // ErrCreationKeyRequired indicates that the server explicitly restricts room creation.
@@ -80,6 +82,7 @@ func (d *Directory) call(ctx context.Context, method, path string, input, output
 		return err
 	}
 	req.Header.Set(readyGateHeader, "1")
+	req.Header.Set(clientVersionHeader, version.Number)
 	if body != nil {
 		req.Header.Set("Content-Type", "application/json")
 	}

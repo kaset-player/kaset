@@ -143,7 +143,11 @@ func (m *dashboard) chatLines(width, capacity int) []string {
 func (m *dashboard) wrappedChat(width int) []string {
 	var lines []string
 	for _, message := range m.room.state.Chat {
-		row := fmt.Sprintf("  %s  %s: %s", message.SentAt.Local().Format("15:04"), terminalLine(message.Username), terminalLine(message.Text))
+		sender := terminalLine(message.Username)
+		if message.System {
+			sender = accent.Render("[" + sender + "]")
+		}
+		row := fmt.Sprintf("  %s  %s: %s", message.SentAt.Local().Format("15:04"), sender, terminalLine(message.Text))
 		lines = append(lines, strings.Split(ansi.Hardwrap(row, width, true), "\n")...)
 	}
 	return lines

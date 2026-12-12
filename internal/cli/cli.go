@@ -23,6 +23,8 @@ func (e usageError) Error() string { return e.message }
 func Execute(ctx context.Context, service *app.Service) int {
 	// Allow launching the interactive TUI directly from Windows Explorer / Start Menu shortcuts.
 	cobra.MousetrapHelpText = ""
+	app.CleanupOldBinary()
+	var runUpdate bool
 	root := &cobra.Command{
 		Use:           "kaset",
 		Version:       version.Number,
@@ -36,17 +38,21 @@ func Execute(ctx context.Context, service *app.Service) int {
 			return nil
 		},
 		RunE: func(cmd *cobra.Command, _ []string) error {
+			if runUpdate {
+				return service.ApplyUpdate(cmd.Context(), cmd.OutOrStdout())
+			}
 			if missing := app.MissingPlaybackTools(); len(missing) != 0 {
 				return fmt.Errorf("eksik araçlar: %s. Kurduktan sonra kaset doctor ile doğrula", strings.Join(missing, ", "))
 			}
 			return tui.Run(cmd.Context(), service)
 		},
 	}
+	root.Flags().BoolVar(&runUpdate, "update", false, "Yeni Kaset sürümünü indir ve uygula")
 	root.SetArgs(os.Args[1:])
 	root.SetFlagErrorFunc(func(_ *cobra.Command, err error) error {
 		return usageError{err.Error()}
 	})
-	root.AddCommand(newVersionCommand(), newSearchCommand(service), newPlayCommand(service), newThumbnailCommand(service), newDoctorCommand(service), newPlaylistCommand(service), newDownloadCommand(service), newCleanCommand(service), newLyricsCommand(service), newRoomCommand(service))
+	root.AddCommand(newVersionCommand(), newUpdateCommand(service), newSearchCommand(service), newPlayCommand(service), newThumbnailCommand(service), newDoctorCommand(service), newPlaylistCommand(service), newDownloadCommand(service), newCleanCommand(service), newLyricsCommand(service), newRoomCommand(service))
 	if err := root.ExecuteContext(ctx); err != nil {
 		_, _ = fmt.Fprintln(root.ErrOrStderr(), "Hata:", terminalText(err.Error(), true))
 		var usage usageError

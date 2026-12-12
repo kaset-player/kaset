@@ -38,6 +38,7 @@ type listeningRoom struct {
 	username          string
 	knownUsername     string
 	connected         bool
+	peerWarned        bool
 	name              string
 	list              []app.RoomListing
 	busy              bool

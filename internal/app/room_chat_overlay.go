@@ -8,8 +8,9 @@ import (
 )
 
 const (
-	chatOverlayDuration  = 3 * time.Second
-	chatOverlayTextLimit = 100
+	chatOverlayDuration   = 3 * time.Second
+	systemOverlayDuration = 8 * time.Second
+	chatOverlayTextLimit  = 100
 )
 
 type roomChatOverlay struct {
@@ -43,7 +44,11 @@ func (o *roomChatOverlay) show(ctx context.Context, playback *Playback, now time
 	}
 	request, cancel := context.WithTimeout(ctx, 250*time.Millisecond)
 	defer cancel()
-	if playback.player.ShowText(request, message.Username+": "+text, chatOverlayDuration) == nil {
-		o.next = now.Add(chatOverlayDuration)
+	dur := chatOverlayDuration
+	if message.System {
+		dur = systemOverlayDuration
+	}
+	if playback.player.ShowText(request, message.Username+": "+text, dur) == nil {
+		o.next = now.Add(dur)
 	}
 }

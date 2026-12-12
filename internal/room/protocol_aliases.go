@@ -12,6 +12,7 @@ const (
 	chatVersion         = protocol.ChatVersion
 	externalMediaHeader = protocol.ExternalMediaHeader
 	readyGateHeader     = protocol.ReadyGateHeader
+	clientVersionHeader = protocol.ClientVersionHeader
 )
 
 type (

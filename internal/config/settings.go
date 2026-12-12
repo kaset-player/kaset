@@ -76,6 +76,9 @@ type Settings struct {
 	Thumbnails struct {
 		Protocol string `toml:"protocol"`
 	} `toml:"thumbnails"`
+	Update struct {
+		Mode string `toml:"mode"`
+	} `toml:"update"`
 	MusicDir    string `toml:"music_dir"`
 	AudioFormat string `toml:"audio_format"`
 	SearchLimit int    `toml:"search_limit"`
@@ -89,6 +92,7 @@ func Load(path string) (Settings, error) {
 	settings.Player.RoomChatOverlay = true
 	settings.Player.Equalizer = "flat"
 	settings.Thumbnails.Protocol = "auto"
+	settings.Update.Mode = "notify"
 	if _, err := toml.DecodeFile(path, &settings); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return Settings{}, fmt.Errorf("yapılandırma okunamadı %q: %w", path, err)
 	}
@@ -120,6 +124,11 @@ func Load(path string) (Settings, error) {
 	case "flat", "bass", "vocal", "treble":
 	default:
 		return Settings{}, fmt.Errorf("player.equalizer flat, bass, vocal veya treble olmalı: %q", path)
+	}
+	switch settings.Update.Mode {
+	case "notify", "off":
+	default:
+		return Settings{}, fmt.Errorf("update.mode notify veya off olmalı: %q", path)
 	}
 	settings.YouTube.CookiesFromBrowser = strings.TrimSpace(settings.YouTube.CookiesFromBrowser)
 	if !validBrowser(settings.YouTube.CookiesFromBrowser) {

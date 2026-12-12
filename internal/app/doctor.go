@@ -3,11 +3,14 @@ package app
 import (
 	"context"
 	"errors"
+	"os"
 	"os/exec"
 	"strings"
 	"time"
 
 	"github.com/kaset-player/kaset/internal/config"
+	"github.com/kaset-player/kaset/internal/update"
+	"github.com/kaset-player/kaset/internal/version"
 )
 
 // DependencyCheck describes a single system tool probe.
@@ -21,6 +24,9 @@ type DependencyCheck struct {
 
 // DoctorReport contains configuration paths and system tool diagnostics.
 type DoctorReport struct {
+	Version     string            `json:"version"`
+	InstallKind string            `json:"install_kind"`
+	UpdateHint  string            `json:"update_hint"`
 	Paths       config.Paths      `json:"paths"`
 	ConfigError string            `json:"config_error,omitempty"`
 	Tools       []DependencyCheck `json:"tools"`
@@ -32,7 +38,14 @@ func (s *Service) Doctor(ctx context.Context) (DoctorReport, error) {
 	if err != nil {
 		return DoctorReport{}, err
 	}
-	report := DoctorReport{Paths: paths}
+	exe, _ := os.Executable()
+	kind := update.DetectInstallKind(exe, version.Number)
+	report := DoctorReport{
+		Version:     version.Number,
+		InstallKind: string(kind),
+		UpdateHint:  update.InstallHint(kind),
+		Paths:       paths,
+	}
 	if _, err := config.Load(paths.Config); err != nil {
 		report.ConfigError = err.Error()
 	}
@@ -59,9 +72,9 @@ func (s *Service) Doctor(ctx context.Context) (DoctorReport, error) {
 			check.Detail = "Opus kapakları için gerekli"
 		}
 		if check.Name == "yt-dlp" && check.Status == "ok" {
-			version, _, _ := strings.Cut(check.Version, "-")
-			if date, err := time.Parse("2006.01.02", version); err == nil && time.Since(date) > 90*24*time.Hour {
-				check.Detail = "sürüm 90 günden eski"
+			ver, _, _ := strings.Cut(check.Version, "-")
+			if date, err := time.Parse("2006.01.02", ver); err == nil && time.Since(date) > 30*24*time.Hour {
+				check.Detail = "sürüm 30 günden eski"
 			}
 		}
 		report.Tools = append(report.Tools, check)

@@ -283,10 +283,29 @@ func (m *dashboard) statusLine() string {
 		if m.room.cancel != nil && m.room.status != "" {
 			return muted.Render(roomEventsLabel+" · ") + terminalLine(m.room.status)
 		}
-		return terminalLine(m.room.status)
+		if m.room.status != "" {
+			return terminalLine(m.room.status)
+		}
+		return m.updateStatusLine()
 	default:
-		return terminalLine(m.status)
+		if m.updateCritical && m.updateBanner != "" {
+			return accent.Render(terminalLine(m.updateBanner))
+		}
+		if m.status != "" {
+			return terminalLine(m.status)
+		}
+		return m.updateStatusLine()
 	}
+}
+
+func (m *dashboard) updateStatusLine() string {
+	if m.updateBanner == "" {
+		return ""
+	}
+	if m.updateCritical {
+		return accent.Render(terminalLine(m.updateBanner))
+	}
+	return muted.Render(terminalLine(m.updateBanner))
 }
 
 func (m *dashboard) shortcutLine() string {

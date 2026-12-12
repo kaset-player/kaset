@@ -55,8 +55,8 @@ func printDoctor(out io.Writer, report app.DoctorReport) error {
 		}
 		fmt.Fprintf(&body, "%-8s %s\n", tool.Name, terminalText(status, false))
 	}
-	fmt.Fprintf(&body, "\nYapılandırma  %s\nKütüphane    %s\nKüçük resim  %s\nLog          %s\nÇalışma yolu %s\n",
-		report.Paths.Config, report.Paths.Library, report.Paths.Thumbs, report.Paths.Log, report.Paths.Runtime)
+	fmt.Fprintf(&body, "\nSürüm         %s (%s)\nGüncelleme    %s\nYapılandırma  %s\nKütüphane    %s\nKüçük resim  %s\nLog          %s\nÇalışma yolu %s\n",
+		report.Version, report.InstallKind, report.UpdateHint, report.Paths.Config, report.Paths.Library, report.Paths.Thumbs, report.Paths.Log, report.Paths.Runtime)
 	if report.ConfigError != "" {
 		fmt.Fprintln(&body, terminalText(report.ConfigError, false))
 	}

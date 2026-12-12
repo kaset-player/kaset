@@ -16,6 +16,8 @@ import (
 	"strings"
 	"time"
 	"unicode/utf8"
+
+	"github.com/kaset-player/kaset/internal/version"
 )
 
 // Client accesses a room using the credential in its invitation fragment.
@@ -76,6 +78,7 @@ func (c *Client) request(ctx context.Context, method string, body io.Reader) (St
 	req.Header.Set("Authorization", "Bearer "+c.token)
 	req.Header.Set(externalMediaHeader, "1")
 	req.Header.Set(readyGateHeader, "1")
+	req.Header.Set(clientVersionHeader, version.Number)
 	if body != nil {
 		req.Header.Set("Content-Type", "application/json")
 	}

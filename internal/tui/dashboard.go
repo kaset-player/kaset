@@ -60,6 +60,8 @@ type dashboard struct {
 	jobs                        []job
 	send                        func(tea.Msg)
 	media                       chan app.MediaState
+	updateBanner                string
+	updateCritical              bool
 }
 
 type rowsMsg struct {
@@ -103,7 +105,11 @@ type (
 	playlistChanged struct{ err error }
 	operationErr    struct{ err error }
 	dashboardTick   struct{}
-	job             struct {
+	updateNoticeMsg struct {
+		notice app.UpdateNotice
+		ok     bool
+	}
+	job struct {
 		id, title, state string
 	}
 )
@@ -141,7 +147,16 @@ func Run(ctx context.Context, service *app.Service) error {
 	return err
 }
 
-func (*dashboard) Init() tea.Cmd { return dashboardTimer() }
+func (m *dashboard) Init() tea.Cmd {
+	if m.svc == nil {
+		return dashboardTimer()
+	}
+	ctx, svc := m.ctx, m.svc
+	return tea.Batch(dashboardTimer(), func() tea.Msg {
+		notice, ok := svc.CheckUpdateNotice(ctx)
+		return updateNoticeMsg{notice: notice, ok: ok}
+	})
+}
 
 func dashboardTimer() tea.Cmd {
 	return tea.Tick(500*time.Millisecond, func(time.Time) tea.Msg { return dashboardTick{} })
@@ -154,6 +169,11 @@ func (m *dashboard) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.width, m.height = msg.Width, msg.Height
 	case tea.KeyMsg:
 		return m, m.key(msg)
+	case updateNoticeMsg:
+		if msg.ok {
+			m.updateBanner = msg.notice.Text
+			m.updateCritical = msg.notice.Critical
+		}
 	case roomServersResult:
 		if msg.id == m.room.id && m.room.server == "" {
 			if msg.err != nil {
@@ -215,6 +235,12 @@ func (m *dashboard) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			}
 			if m.room.status == roomConnecting || strings.HasPrefix(m.room.status, "Parça: ") {
 				m.room.status = ""
+			}
+			if !m.room.peerWarned && m.svc != nil {
+				m.room.peerWarned = true
+				if warn := m.svc.PeerWarning(msg.state.ServerVersion); warn != "" && m.room.status == "" {
+					m.room.status = warn
+				}
 			}
 			if changed {
 				m.room.details = youtube.Result{}
