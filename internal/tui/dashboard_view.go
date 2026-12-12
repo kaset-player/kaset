@@ -209,9 +209,12 @@ func (m *dashboard) emptyLabel() string {
 		if m.query != "" && !m.edit {
 			return "Sonuç bulunamadı."
 		}
+		if !m.edit {
+			return "Aramak için / tuşuna bas, ardından şarkı veya sanatçı adı yazıp Enter’a bas."
+		}
 		return "Şarkı veya sanatçı adı yazıp Enter’a bas."
 	case libraryTab:
-		return "İndirilen şarkılar burada görünür."
+		return "İndirilen ve yerel şarkılar burada görünür. F ile yerel klasör ekle."
 	case playlistTab:
 		if m.playlist != "" {
 			return "Bu playlist boş."
