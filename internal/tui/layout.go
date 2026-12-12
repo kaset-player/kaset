@@ -16,7 +16,7 @@ type tabHitSpan struct {
 func (m *dashboard) renderHeader(width, height int) (string, []tabHitSpan) {
 	th := m.activeTheme()
 	if m.useWideNav(width, height) {
-		return th.Accent.Render("kaset") + "  " + th.Muted.Render("·  "+dashboardTabs[m.tab]), nil
+		return th.Accent.Render("kaset"), nil
 	}
 	tabs := make([]string, 0, len(dashboardTabs))
 	spans := make([]tabHitSpan, 0, len(dashboardTabs))
