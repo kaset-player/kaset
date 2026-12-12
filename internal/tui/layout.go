@@ -54,10 +54,10 @@ const (
 )
 
 func (m *dashboard) useWideNav(width, height int) bool {
-	return !m.help && width >= wideLayoutMinWidth && height >= 12 && m.roomChatColumnWidth(width, height) == 0
+	return !m.help && width >= wideLayoutMinWidth && height >= 12
 }
 
-func (m *dashboard) renderWideBody(width, capacity int) []string {
+func (m *dashboard) renderWideBody(width, capacity, chatWidth int) []string {
 	th := m.activeTheme()
 	divider := th.Border.Render(" │ ")
 	// Leave 1 column of right-edge margin so wide emojis or cover art never trigger terminal line-wrap.
@@ -83,7 +83,12 @@ func (m *dashboard) renderWideBody(width, capacity int) []string {
 		}
 	}
 
-	center := m.bodyLines(centerWidth, capacity)
+	var center []string
+	if chatWidth > 0 {
+		center = m.roomChatColumns(centerWidth, min(chatWidth, max(24, centerWidth/2)), capacity)
+	} else {
+		center = m.bodyLines(centerWidth, capacity)
+	}
 	lines := make([]string, capacity)
 	for i := 0; i < capacity; i++ {
 		lines[i] = padCells(nav[i], navColumnWidth) + divider + ansi.Truncate(center[i], centerWidth, "…")

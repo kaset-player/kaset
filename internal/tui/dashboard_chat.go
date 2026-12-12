@@ -157,7 +157,14 @@ func (m *dashboard) roomChatColumnWidth(width, height int) int {
 	if width < 100 || height < 12 || !m.showChat() || !m.room.state.SupportsChat() {
 		return 0
 	}
-	return min(54, width/3+4)
+	avail := width
+	if m.useWideNav(width, height) {
+		avail = width - navColumnWidth - 4
+	}
+	if avail < 68 {
+		return 0
+	}
+	return min(54, avail/3+4)
 }
 
 func (m *dashboard) roomChatColumns(width, chatWidth, capacity int) []string {

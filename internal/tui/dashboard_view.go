@@ -56,10 +56,10 @@ func (m *dashboard) View() string {
 	} else {
 		queueKeys = ""
 	}
-	if chatWidth > 0 {
+	if m.useWideNav(width, height) {
+		lines = append(lines, m.renderWideBody(width, capacity, chatWidth)...)
+	} else if chatWidth > 0 {
 		lines = append(lines, m.roomChatColumns(width, chatWidth, capacity)...)
-	} else if m.useWideNav(width, height) {
-		lines = append(lines, m.renderWideBody(width, capacity)...)
 	} else {
 		lines = append(lines, m.bodyLines(width, capacity)...)
 	}
