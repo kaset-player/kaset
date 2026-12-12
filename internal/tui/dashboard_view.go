@@ -17,9 +17,10 @@ var (
 			Background(lipgloss.AdaptiveColor{Light: "153", Dark: "24"}).Bold(true)
 )
 
-var dashboardTabs = [...]string{"Ara", "Kütüphane", "Playlistler", "Kuyruk", "İndirmeler", roomTabLabel}
+var dashboardTabs = [...]string{"Ara", "Kütüphane", "Playlistler", "Kuyruk", "İndirmeler", roomTabLabel, "Ayarlar"}
 
 func (m *dashboard) View() string {
+	th := m.activeTheme()
 	width, height := max(1, m.width), max(1, m.height)
 	footer := []string{m.shortcutLine(), m.statusLine(), m.playerLine(width)}
 	if height == 1 {
@@ -36,16 +37,16 @@ func (m *dashboard) View() string {
 	tabs := make([]string, 0, len(dashboardTabs))
 	for i, name := range dashboardTabs {
 		label := fmt.Sprintf("%d %s", i+1, name)
-		if width < 76 && i != m.tab {
+		if width < 86 && i != m.tab {
 			label = fmt.Sprint(i + 1)
 		}
 		if i == m.tab {
-			label = accent.Render("[" + label + "]")
+			label = th.Accent.Render("[" + label + "]")
 		}
 		tabs = append(tabs, label)
 	}
-	header := accent.Render("kaset") + "  " + strings.Join(tabs, "  ")
-	lines := []string{header, m.sectionLine(), muted.Render(strings.Repeat("─", width))}
+	header := th.Accent.Render("kaset") + "  " + strings.Join(tabs, "  ")
+	lines := []string{header, m.sectionLine(), th.Border.Render(strings.Repeat("─", width))}
 	capacity := height - 6
 	showRoomPanels := capacity > 0 && m.tab == roomTab && !m.help && m.room.state.SupportsChat()
 	var chat []string
@@ -62,6 +63,8 @@ func (m *dashboard) View() string {
 	}
 	if chatWidth > 0 {
 		lines = append(lines, m.roomChatColumns(width, chatWidth, capacity)...)
+	} else if m.useWideNav(width, height) {
+		lines = append(lines, m.renderWideBody(width, capacity)...)
 	} else {
 		lines = append(lines, m.bodyLines(width, capacity)...)
 	}
@@ -119,6 +122,7 @@ func (m *dashboard) sectionLine() string {
 }
 
 func (m *dashboard) bodyLines(width, capacity int) []string {
+	th := m.activeTheme()
 	rows := m.displayRows()
 	if m.help {
 		rows = m.helpRows()
@@ -144,52 +148,22 @@ func (m *dashboard) bodyLines(width, capacity int) []string {
 			if m.help {
 				lines[i] = "  " + text
 			} else if row == m.cursor {
-				lines[i] = selected.Render(padCells(" › "+text, bodyWidth))
+				marker := " › "
+				if th.NoColor {
+					marker = " > "
+				}
+				lines[i] = th.Selected.Render(padCells(marker+text, bodyWidth))
 			} else {
 				lines[i] = "   " + text
 			}
 		} else if i == 0 && len(rows) == 0 {
-			lines[i] = muted.Render("  " + m.emptyLabel())
+			lines[i] = th.Muted.Render("  " + m.emptyLabel())
 		}
 		if showCover && i < len(cover) {
 			lines[i] = padCells(lines[i], bodyWidth) + "   " + cover[i]
 		}
 	}
 	return lines
-}
-
-func (m *dashboard) helpRows() []string {
-	if m.tab == roomTab && m.room.cancel != nil {
-		rows := []string{roomHelpNavigation, videoHelp, roomHelpExternal}
-		if m.room.state.SupportsChat() {
-			rows = append(rows, roomChatHelp, roomHelpChatHistory)
-		}
-		if m.canControlRoom() {
-			rows = append(rows, roomHelpPlayback, roomHelpTracks, roomHelpQueueEdit)
-		}
-		if m.room.state.Owner || m.room.state.CanAppend {
-			rows = append(rows, roomHelpAdd, roomHelpInsert)
-		}
-		if m.room.state.Owner {
-			rows = append(rows, roomHelpKick)
-		}
-		return rows
-	}
-	return []string{
-		videoHelp,
-		"1–6  Sekmeler      /  Ara        j/k veya ↑/↓  Gezin",
-		"Enter  Çal         Space  Duraklat / devam",
-		"n/p  Sonraki / önceki   ←/→  Sar   +/−  Ses",
-		"s  Karıştır   r  Tekrar   d  İndir",
-		"a  Playlist’e ekle   x  Çıkar   o  Offline yap",
-		"c  Playlist oluştur   e  Seçili şarkıyı odaya ekle",
-		"E  Açık playlist’i odaya ekle",
-		"a  Oda kuyruğuna araya ekle   i  Ekleme yerini işaretle",
-		"u  Oda üyeleri   x  Seçili üyeyi veya şarkıyı çıkar",
-		"z  Oda kuyruğunu temizle",
-		roomChatHelp,
-		"Esc veya ?  Yardımı kapat   q  Çık",
-	}
 }
 
 func padCells(text string, width int) string {
@@ -217,6 +191,8 @@ func (m *dashboard) displayRows() []string {
 		for _, j := range m.jobs {
 			rows = append(rows, j.state+"  ·  "+j.title)
 		}
+	case m.tab == settingsTab:
+		return m.settingsRows()
 	default:
 		for _, track := range m.visibleTracks() {
 			row := track.Title
@@ -332,6 +308,8 @@ func (m *dashboard) shortcutLine() string {
 		return muted.Render(roomOpenPlaylistShortcuts)
 	case m.room.cancel != nil && (m.tab == searchTab || m.tab == libraryTab || m.tab == playlistTab):
 		return muted.Render(roomBrowseShortcuts)
+	case m.tab == settingsTab:
+		return muted.Render("Enter Temayı değiştir    1–7 Sekmeler    ? Yardım    q Çık")
 	default:
 		return muted.Render("/ Ara    Enter Çal    v Video    d İndir    ? Yardım    q Çık")
 	}

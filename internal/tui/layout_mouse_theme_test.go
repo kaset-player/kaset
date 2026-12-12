@@ -1,0 +1,121 @@
+package tui
+
+import (
+	"strings"
+	"testing"
+
+	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/x/ansi"
+
+	"github.com/kaset-player/kaset/internal/youtube"
+)
+
+func TestResponsiveLayoutAtStandardSizes(t *testing.T) {
+	tracks := []youtube.Result{
+		{ID: "aaaaaaaaaaa", Title: "Parça Bir", Artist: "Sanatçı A", Duration: 185},
+		{ID: "bbbbbbbbbbb", Title: "Parça İki", Artist: "Sanatçı B", Duration: 240},
+	}
+	for _, tc := range []struct {
+		name          string
+		width, height int
+		wantSidebar   bool
+	}{
+		{"80x24 narrow", 80, 24, false},
+		{"120x40 wide", 120, 40, true},
+		{"200x50 ultrawide", 200, 50, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			m := dashboard{
+				width: tc.width, height: tc.height,
+				results: tracks, current: tracks[0], position: 45, volume: 70,
+				cover: strings.Repeat("▀", 16),
+			}
+			out := m.View()
+			lines := strings.Split(out, "\n")
+			if len(lines) > tc.height {
+				t.Fatalf("%s: got %d lines, max %d", tc.name, len(lines), tc.height)
+			}
+			for i, line := range lines {
+				if w := ansi.StringWidth(line); w > tc.width {
+					t.Fatalf("%s line %d: width %d > %d", tc.name, i, w, tc.width)
+				}
+			}
+			plain := ansi.Strip(out)
+			hasDivider := strings.Contains(plain, " │ ")
+			if hasDivider != tc.wantSidebar {
+				t.Fatalf("%s: sidebar divider=%t, want %t", tc.name, hasDivider, tc.wantSidebar)
+			}
+			if !strings.Contains(plain, "Parça Bir") || !strings.Contains(plain, "0:45 / 3:05") {
+				t.Fatalf("%s: missing expected track or time in view", tc.name)
+			}
+		})
+	}
+}
+
+func TestMouseNavigationAndSidebarTabSwitch(t *testing.T) {
+	m := &dashboard{
+		ctx:    t.Context(),
+		width:  120,
+		height: 30,
+		results: []youtube.Result{
+			{ID: "aaaaaaaaaaa", Title: "Bir"},
+			{ID: "bbbbbbbbbbb", Title: "İki"},
+			{ID: "ccccccccccc", Title: "Üç"},
+		},
+	}
+
+	// Wheel down moves cursor.
+	_, _ = m.Update(tea.MouseMsg{Button: tea.MouseButtonWheelDown})
+	if m.cursor != 1 {
+		t.Fatalf("wheel down cursor = %d, want 1", m.cursor)
+	}
+	// Wheel up moves cursor back.
+	_, _ = m.Update(tea.MouseMsg{Button: tea.MouseButtonWheelUp})
+	if m.cursor != 0 {
+		t.Fatalf("wheel up cursor = %d, want 0", m.cursor)
+	}
+	// Left click on row 2 in list selects index 2.
+	_, _ = m.Update(tea.MouseMsg{Button: tea.MouseButtonLeft, Action: tea.MouseActionPress, X: 30, Y: 5})
+	if m.cursor != 2 {
+		t.Fatalf("row click cursor = %d, want 2", m.cursor)
+	}
+	// Left click on left sidebar row 6 (settingsTab) switches to settingsTab.
+	_, _ = m.Update(tea.MouseMsg{Button: tea.MouseButtonLeft, Action: tea.MouseActionPress, X: 4, Y: 3 + settingsTab})
+	if m.tab != settingsTab {
+		t.Fatalf("sidebar click tab = %d, want %d", m.tab, settingsTab)
+	}
+}
+
+func TestSettingsTabThemeCycleAndNoColor(t *testing.T) {
+	t.Setenv("NO_COLOR", "1")
+	th := ResolveTheme("dark", false)
+	if !th.NoColor {
+		t.Fatal("expected NO_COLOR env to enable NoColor mode")
+	}
+
+	m := &dashboard{
+		ctx:     t.Context(),
+		width:   80,
+		height:  24,
+		tab:     settingsTab,
+		noColor: true,
+		theme:   ResolveTheme("default", true),
+	}
+	view := ansi.Strip(m.View())
+	if !strings.Contains(view, "Renksiz (NO_COLOR)") || !strings.Contains(view, " > Tema") {
+		t.Fatalf("expected accessible NO_COLOR settings view, got:\n%s", view)
+	}
+
+	// Pressing Enter on first settings row cycles theme.
+	_ = m.key(tea.KeyMsg{Type: tea.KeyEnter})
+	if m.prefs.Theme != "dark" || m.activeTheme().Name != "dark" {
+		t.Fatalf("expected theme to cycle to dark, got %q", m.prefs.Theme)
+	}
+
+	// Context-sensitive help on settingsTab mentions settings.
+	m.help = true
+	helpView := ansi.Strip(m.View())
+	if !strings.Contains(helpView, "Ayarlar sekmesi") {
+		t.Fatalf("expected context-sensitive settings help, got:\n%s", helpView)
+	}
+}

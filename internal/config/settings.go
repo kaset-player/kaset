@@ -79,6 +79,9 @@ type Settings struct {
 	Update struct {
 		Mode string `toml:"mode"`
 	} `toml:"update"`
+	UI struct {
+		Theme string `toml:"theme"`
+	} `toml:"ui"`
 	MusicDir    string `toml:"music_dir"`
 	AudioFormat string `toml:"audio_format"`
 	SearchLimit int    `toml:"search_limit"`
@@ -93,6 +96,7 @@ func Load(path string) (Settings, error) {
 	settings.Player.Equalizer = "flat"
 	settings.Thumbnails.Protocol = "auto"
 	settings.Update.Mode = "notify"
+	settings.UI.Theme = "default"
 	if _, err := toml.DecodeFile(path, &settings); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return Settings{}, fmt.Errorf("yapılandırma okunamadı %q: %w", path, err)
 	}
@@ -129,6 +133,11 @@ func Load(path string) (Settings, error) {
 	case "notify", "off":
 	default:
 		return Settings{}, fmt.Errorf("update.mode notify veya off olmalı: %q", path)
+	}
+	switch settings.UI.Theme {
+	case "default", "dark", "light", "high-contrast":
+	default:
+		return Settings{}, fmt.Errorf("ui.theme default, dark, light veya high-contrast olmalı: %q", path)
 	}
 	settings.YouTube.CookiesFromBrowser = strings.TrimSpace(settings.YouTube.CookiesFromBrowser)
 	if !validBrowser(settings.YouTube.CookiesFromBrowser) {

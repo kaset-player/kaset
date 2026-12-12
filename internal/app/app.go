@@ -40,23 +40,35 @@ func (s *Service) Search(ctx context.Context, query string, limit int) ([]youtub
 // DefaultSearchLimit is the built-in search result limit before configuration.
 const DefaultSearchLimit = config.DefaultSearchLimit
 
-// Preferences contains configuration consumed by the TUI.
+// Preferences contains configuration consumed by the UI.
 type Preferences struct {
 	Volume          int
 	MaxDownloads    int
 	ThumbProtocol   string
 	RoomChatOverlay bool
+	Theme           string
+	UpdateMode      string
+	AudioFormat     string
+	MusicDir        string
+	BrowserCookies  bool
 }
 
-// Preferences reads the terminal interface settings.
+// Preferences reads the user interface settings.
 func (s *Service) Preferences() (Preferences, error) {
 	settings, err := loadSettings()
 	if err != nil {
 		return Preferences{}, err
 	}
 	return Preferences{
-		Volume: settings.Player.Volume, MaxDownloads: settings.MaxParallelDownloads,
-		ThumbProtocol: settings.Thumbnails.Protocol, RoomChatOverlay: settings.Player.RoomChatOverlay,
+		Volume:          settings.Player.Volume,
+		MaxDownloads:    settings.MaxParallelDownloads,
+		ThumbProtocol:   settings.Thumbnails.Protocol,
+		RoomChatOverlay: settings.Player.RoomChatOverlay,
+		Theme:           settings.UI.Theme,
+		UpdateMode:      settings.Update.Mode,
+		AudioFormat:     settings.AudioFormat,
+		MusicDir:        settings.MusicDir,
+		BrowserCookies:  settings.YouTube.CookiesFromBrowser != "",
 	}, nil
 }
 

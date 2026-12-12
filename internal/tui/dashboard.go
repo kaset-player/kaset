@@ -21,6 +21,7 @@ const (
 	queueTab
 	downloadTab
 	roomTab
+	settingsTab
 )
 
 type dashboard struct {
@@ -62,6 +63,8 @@ type dashboard struct {
 	media                       chan app.MediaState
 	updateBanner                string
 	updateCritical              bool
+	theme                       Theme
+	noColor                     bool
 }
 
 type rowsMsg struct {
@@ -130,9 +133,10 @@ func Run(ctx context.Context, service *app.Service) error {
 	var program *tea.Program
 	model := &dashboard{
 		ctx: ctx, svc: service, prefs: prefs, volume: prefs.Volume,
-		send: func(msg tea.Msg) { program.Send(msg) }, media: make(chan app.MediaState, 1),
+		theme: ResolveTheme(prefs.Theme, false),
+		send:  func(msg tea.Msg) { program.Send(msg) }, media: make(chan app.MediaState, 1),
 	}
-	program = tea.NewProgram(model, tea.WithContext(ctx), tea.WithAltScreen())
+	program = tea.NewProgram(model, tea.WithContext(ctx), tea.WithAltScreen(), tea.WithMouseCellMotion())
 	go func() {
 		_ = app.RunMedia(ctx, model.media, func(action app.MediaAction) { program.Send(action) })
 	}()
@@ -169,6 +173,8 @@ func (m *dashboard) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.width, m.height = msg.Width, msg.Height
 	case tea.KeyMsg:
 		return m, m.key(msg)
+	case tea.MouseMsg:
+		return m, m.handleMouse(msg)
 	case updateNoticeMsg:
 		if msg.ok {
 			m.updateBanner = msg.notice.Text
@@ -539,6 +545,9 @@ func (m *dashboard) key(key tea.KeyMsg) tea.Cmd {
 		}
 		return nil
 	}
+	if cmd, handled := m.settingsKey(k); handled {
+		return cmd
+	}
 	if cmd, handled := m.accountPlaylistKey(k); handled {
 		return cmd
 	}
@@ -548,7 +557,7 @@ func (m *dashboard) key(key tea.KeyMsg) tea.Cmd {
 	switch k {
 	case "v":
 		return m.toggleVideo()
-	case "1", "2", "3", "4", "5", "6":
+	case "1", "2", "3", "4", "5", "6", "7":
 		m.accountPlaylistID = ""
 		m.tab, m.cursor, m.playlist = int(k[0]-'1'), 0, ""
 		if m.showChat() {
@@ -737,6 +746,9 @@ func (m *dashboard) rowCount() int {
 	}
 	if m.tab == downloadTab {
 		return len(m.jobs)
+	}
+	if m.tab == settingsTab {
+		return len(m.settingsRows())
 	}
 	if m.tab == roomTab {
 		if m.room.server == "" && m.room.cancel == nil {
