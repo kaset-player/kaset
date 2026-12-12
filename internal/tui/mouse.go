@@ -61,12 +61,12 @@ func (m *dashboard) handleLeftClick(x, y int) tea.Cmd {
 		}
 		return nil
 	}
-	// Body starts at row 3 (header, section, rule).
-	bodyRow := y - 3
+	startRow := m.bodyStartRow(m.width, m.height)
+	bodyRow := y - startRow
 	if bodyRow < 0 {
 		return nil
 	}
-	capacity := max(1, m.height-6)
+	capacity := max(1, m.height-startRow-3)
 	if bodyRow >= capacity {
 		return nil
 	}

@@ -74,13 +74,13 @@ func TestMouseNavigationAndSidebarTabSwitch(t *testing.T) {
 	if m.cursor != 0 {
 		t.Fatalf("wheel up cursor = %d, want 0", m.cursor)
 	}
-	// Left click on row 2 in list selects index 2.
-	_, _ = m.Update(tea.MouseMsg{Button: tea.MouseButtonLeft, Action: tea.MouseActionPress, X: 30, Y: 5})
+	// Left click on row 2 in list selects index 2 (wide body starts at Y=2).
+	_, _ = m.Update(tea.MouseMsg{Button: tea.MouseButtonLeft, Action: tea.MouseActionPress, X: 30, Y: 4})
 	if m.cursor != 2 {
 		t.Fatalf("row click cursor = %d, want 2", m.cursor)
 	}
 	// Left click on left sidebar row 6 (settingsTab) switches to settingsTab.
-	_, _ = m.Update(tea.MouseMsg{Button: tea.MouseButtonLeft, Action: tea.MouseActionPress, X: 4, Y: 3 + settingsTab})
+	_, _ = m.Update(tea.MouseMsg{Button: tea.MouseButtonLeft, Action: tea.MouseActionPress, X: 4, Y: 2 + settingsTab})
 	if m.tab != settingsTab {
 		t.Fatalf("sidebar click tab = %d, want %d", m.tab, settingsTab)
 	}

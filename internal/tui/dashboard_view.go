@@ -35,8 +35,14 @@ func (m *dashboard) View() string {
 	}
 
 	header, _ := m.renderHeader(width, height)
-	lines := []string{header, m.sectionLine(), th.Border.Render(strings.Repeat("─", width))}
-	capacity := height - 6
+	rule := th.Border.Render(strings.Repeat("─", width))
+	var lines []string
+	if m.useWideNav(width, height) {
+		lines = []string{header, rule}
+	} else {
+		lines = []string{header, m.sectionLine(), rule}
+	}
+	capacity := height - len(lines) - 3
 	showRoomPanels := capacity > 0 && m.tab == roomTab && !m.help && m.room.state.SupportsChat()
 	var chat []string
 	chatWidth := m.roomChatColumnWidth(width, height)

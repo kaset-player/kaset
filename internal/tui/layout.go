@@ -13,10 +13,17 @@ type tabHitSpan struct {
 	end   int
 }
 
+func (m *dashboard) bodyStartRow(width, height int) int {
+	if m.useWideNav(width, height) {
+		return 2
+	}
+	return 3
+}
+
 func (m *dashboard) renderHeader(width, height int) (string, []tabHitSpan) {
 	th := m.activeTheme()
 	if m.useWideNav(width, height) {
-		return th.Accent.Render("kaset"), nil
+		return th.Accent.Render("kaset") + "  " + th.Muted.Render("·") + "  " + m.sectionLine(), nil
 	}
 	tabs := make([]string, 0, len(dashboardTabs))
 	spans := make([]tabHitSpan, 0, len(dashboardTabs))
