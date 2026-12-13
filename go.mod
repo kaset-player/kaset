@@ -27,7 +27,7 @@ require (
 	github.com/dustin/go-humanize v1.0.1 // indirect
 	github.com/erikgeiser/coninput v0.0.0-20211004153227-1c3628e74d0f // indirect
 	github.com/inconshreveable/mousetrap v1.1.0 // indirect
-	github.com/kaset-player/kaset-protocol v0.0.0-20261212165214-0a6654d439b6
+	github.com/kaset-player/kaset-protocol v0.3.0
 	github.com/kaset-player/kaset-server v0.2.2-0.20261212170545-222ecabf5479
 	github.com/lucasb-eyer/go-colorful v1.2.0 // indirect
 	github.com/mattn/go-isatty v0.0.20 // indirect
