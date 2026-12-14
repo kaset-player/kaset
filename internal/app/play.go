@@ -3,7 +3,6 @@ package app
 import (
 	"context"
 	"errors"
-	"fmt"
 	"math/rand/v2"
 	"os"
 	"path/filepath"
@@ -11,6 +10,7 @@ import (
 	"time"
 
 	"github.com/kaset-player/kaset/internal/config"
+	"github.com/kaset-player/kaset/internal/i18n"
 	"github.com/kaset-player/kaset/internal/library"
 	"github.com/kaset-player/kaset/internal/player"
 	"github.com/kaset-player/kaset/internal/youtube"
@@ -20,14 +20,14 @@ import (
 func (s *Service) PlayFile(ctx context.Context, name string) error {
 	path, err := filepath.Abs(name)
 	if err != nil {
-		return fmt.Errorf("dosya yolu çözülemedi: %w", err)
+		return i18n.Errorf("app.path_resolve", err)
 	}
 	info, err := os.Stat(path)
 	if err != nil {
-		return fmt.Errorf("ses dosyası açılamadı: %w", err)
+		return i18n.Errorf("app.audio_open", err)
 	}
 	if !info.Mode().IsRegular() {
-		return fmt.Errorf("normal bir ses dosyası belirtin: %q", name)
+		return i18n.Errorf("app.regular_audio_required", name)
 	}
 
 	return s.playSources(ctx, []string{path})
@@ -47,7 +47,7 @@ func (s *Service) Play(ctx context.Context, target string, shuffle bool) error {
 	if errors.Is(err, library.ErrNotFound) {
 		id, idErr := youtube.VideoID(target)
 		if idErr != nil {
-			return fmt.Errorf("dosya, playlist veya video bulunamadı: %q", target)
+			return i18n.Errorf("app.target_not_found", target)
 		}
 		track, err := db.TrackByID(ctx, id)
 		if err != nil && !errors.Is(err, library.ErrNotFound) {
@@ -59,7 +59,7 @@ func (s *Service) Play(ctx context.Context, target string, shuffle bool) error {
 		return err
 	}
 	if len(tracks) == 0 {
-		return fmt.Errorf("playlist boş: %q", target)
+		return i18n.Errorf("app.playlist_empty", target)
 	}
 	if shuffle {
 		rand.Shuffle(len(tracks), func(i, j int) { tracks[i], tracks[j] = tracks[j], tracks[i] })
@@ -81,7 +81,7 @@ func playbackSource(id, path string) string {
 func (s *Service) playSources(ctx context.Context, sources []string) error {
 	dir, err := config.NewRuntimeDir()
 	if err != nil {
-		return fmt.Errorf("mpv soket dizini oluşturulamadı: %w", err)
+		return i18n.Errorf("app.mpv_socket_dir", err)
 	}
 	defer func() { _ = os.RemoveAll(dir) }()
 	settings, err := loadSettings()

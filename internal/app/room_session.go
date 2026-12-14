@@ -2,16 +2,16 @@ package app
 
 import (
 	"context"
-	"errors"
 	"sync"
 	"time"
 
 	"github.com/kaset-player/kaset/internal/config"
+	"github.com/kaset-player/kaset/internal/i18n"
 	"github.com/kaset-player/kaset/internal/room"
 )
 
 // ErrRoomSessionActive indicates that Kaset already holds the local room lock.
-var ErrRoomSessionActive = errors.New("bu bilgisayarda zaten bir Kaset oda oturumu açık")
+var ErrRoomSessionActive = i18n.Err("app.room_session_active")
 
 // RoomSession reserves the machine's room slot and pins its local identity.
 type RoomSession struct {

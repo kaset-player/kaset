@@ -2,9 +2,9 @@ package app
 
 import (
 	"context"
-	"fmt"
 
 	"github.com/kaset-player/kaset/internal/config"
+	"github.com/kaset-player/kaset/internal/i18n"
 	"github.com/kaset-player/kaset/internal/library"
 	"github.com/kaset-player/kaset/internal/youtube"
 )
@@ -32,7 +32,7 @@ func (s *Service) CreatePlaylist(ctx context.Context, name string) error {
 	}
 	defer func() { _ = db.Close() }()
 	if err := db.CreatePlaylist(ctx, name); err != nil {
-		return fmt.Errorf("playlist oluştur %q: %w", name, err)
+		return i18n.Errorf("app.playlist_create", name, err)
 	}
 	return nil
 }
@@ -60,7 +60,7 @@ func (s *Service) AddToPlaylist(ctx context.Context, name, input string) error {
 	defer func() { _ = db.Close() }()
 	tracks, err := db.PlaylistTracks(ctx, name)
 	if err != nil {
-		return fmt.Errorf("playlist %q: %w", name, err)
+		return i18n.Errorf("app.playlist_add", name, err)
 	}
 	for _, track := range tracks {
 		if track.ID == id {
@@ -72,7 +72,7 @@ func (s *Service) AddToPlaylist(ctx context.Context, name, input string) error {
 		return err
 	}
 	if err := db.AddTrack(ctx, name, savedTrack(result)); err != nil {
-		return fmt.Errorf("playlist'e ekle %q: %w", name, err)
+		return i18n.Errorf("app.playlist_add_track", name, err)
 	}
 	return s.downloadOffline(ctx, db, name)
 }
@@ -89,7 +89,7 @@ func (s *Service) RemoveFromPlaylist(ctx context.Context, name, input string) er
 	}
 	defer func() { _ = db.Close() }()
 	if err := db.RemoveTrack(ctx, name, id); err != nil {
-		return fmt.Errorf("playlist'ten çıkar %q: %w", name, err)
+		return i18n.Errorf("app.playlist_remove", name, err)
 	}
 	return nil
 }

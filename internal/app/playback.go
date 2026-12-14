@@ -3,7 +3,6 @@ package app
 import (
 	"context"
 	"errors"
-	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -11,6 +10,7 @@ import (
 	"time"
 
 	"github.com/kaset-player/kaset/internal/config"
+	"github.com/kaset-player/kaset/internal/i18n"
 	"github.com/kaset-player/kaset/internal/library"
 	"github.com/kaset-player/kaset/internal/localmedia"
 	"github.com/kaset-player/kaset/internal/player"
@@ -82,10 +82,10 @@ func (s *Service) startLocalPlayback(ctx context.Context, id string, volume int,
 	track, err := db.TrackByID(ctx, id)
 	_ = db.Close()
 	if err != nil {
-		return nil, fmt.Errorf("yerel şarkı bulunamadı: %w", err)
+		return nil, i18n.Errorf("app.local_track_not_found_err", err)
 	}
 	if track.Missing || !regularFile(track.Path) {
-		return nil, errors.New("yerel dosya diskte bulunamadı")
+		return nil, i18n.Err("app.local_file_missing")
 	}
 	if !localmedia.IsAllowedExtension(track.Path) {
 		return nil, localmedia.ErrUnsupportedFormat
@@ -112,7 +112,7 @@ func (s *Service) startLocalPlayback(ctx context.Context, id string, volume int,
 	}
 	if err := p.player.Load(ctx, track.Path); err != nil {
 		p.Close()
-		return nil, fmt.Errorf("yerel oynatma başlatılamadı: %w", err)
+		return nil, i18n.Errorf("app.local_playback_start", err)
 	}
 	return p, nil
 }
@@ -162,7 +162,7 @@ func startPlaybackSource(ctx context.Context, source string, volume int, mode Pl
 	}
 	if err := p.player.Load(ctx, source); err != nil {
 		p.Close()
-		return nil, fmt.Errorf("oynatma başlatılamadı: %w", err)
+		return nil, i18n.Errorf("app.playback_start", err)
 	}
 	return p, nil
 }
@@ -187,7 +187,7 @@ func playbackLaunchArgs(settings config.Settings, mode PlaybackMode, syncRoom, e
 		if mode.Video {
 			controlArgs, err := player.RoomControlArgs(dir)
 			if err != nil {
-				return nil, fmt.Errorf("mpv oda kısayolları hazırlanamadı: %w", err)
+				return nil, i18n.Errorf("app.mpv_room_shortcuts", err)
 			}
 			args = append(args, controlArgs...)
 		}

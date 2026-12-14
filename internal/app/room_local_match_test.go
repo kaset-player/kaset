@@ -13,6 +13,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/kaset-player/kaset/internal/i18n"
 	"github.com/kaset-player/kaset/internal/localmedia"
 	"github.com/kaset-player/kaset/internal/room"
 	"github.com/kaset-player/kaset/internal/youtube"
@@ -191,11 +192,13 @@ func TestResolveRoomLocalTrackExactProbableApprovalAndMissingReadyGate(t *testin
 		Gate:          &room.Gate{Ready: 1, Total: 2, ExpiresIn: 10},
 		Revision:      3,
 	}
+	i18n.Set("en")
+	t.Cleanup(func() { i18n.Set("auto") })
 	if err := rp.sync(ctx, svc, client, &roomAudioCache{}, missingState, 70, false, func(s string) { lastStatus = s }); err != nil {
 		t.Fatalf("rp.sync missing local track: %v", err)
 	}
-	if !rp.localMissing || !readySent || !strings.Contains(lastStatus, "Dosya yok") {
-		t.Fatalf("expected localMissing=true, readySent=true, 'Dosya yok' status; got localMissing=%v readySent=%v status=%q",
+	if !rp.localMissing || !readySent || !strings.Contains(lastStatus, "File missing") {
+		t.Fatalf("expected localMissing=true, readySent=true, 'File missing' status; got localMissing=%v readySent=%v status=%q",
 			rp.localMissing, readySent, lastStatus)
 	}
 }

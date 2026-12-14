@@ -2,12 +2,12 @@ package app
 
 import (
 	"context"
-	"fmt"
 	"image"
 	"net/http"
 	"time"
 
 	"github.com/kaset-player/kaset/internal/config"
+	"github.com/kaset-player/kaset/internal/i18n"
 	"github.com/kaset-player/kaset/internal/thumb"
 	"github.com/kaset-player/kaset/internal/youtube"
 )
@@ -20,7 +20,7 @@ func (s *Service) Thumbnail(ctx context.Context, input string) (image.Image, err
 	}
 	dir, err := config.ThumbnailDir()
 	if err != nil {
-		return nil, fmt.Errorf("küçük resim önbellek yolu: %w", err)
+		return nil, i18n.Errorf("app.thumb_cache_path", err)
 	}
 	client := &http.Client{Timeout: 10 * time.Second}
 	return thumb.Load(ctx, client, dir, id)

@@ -3,12 +3,12 @@ package app
 import (
 	"context"
 	"errors"
-	"fmt"
 	"os"
 	"path/filepath"
 
 	"github.com/kaset-player/kaset/internal/config"
 	"github.com/kaset-player/kaset/internal/download"
+	"github.com/kaset-player/kaset/internal/i18n"
 	"github.com/kaset-player/kaset/internal/library"
 	"github.com/kaset-player/kaset/internal/youtube"
 )
@@ -36,7 +36,7 @@ func (s *Service) Clean(ctx context.Context, confirmed bool) ([]library.Orphan, 
 	for _, item := range orphans {
 		ok, err := cleanOne(ctx, db, paths.Library, settings.MusicDir, item)
 		if err != nil {
-			return removed, fmt.Errorf("dosya temizlenemedi %q: %w", item.Path, err)
+			return removed, i18n.Errorf("app.clean_failed", item.Path, err)
 		}
 		if ok {
 			removed = append(removed, item)
@@ -48,7 +48,7 @@ func (s *Service) Clean(ctx context.Context, confirmed bool) ([]library.Orphan, 
 func cleanOne(ctx context.Context, db *library.Store, dbPath, musicDir string, item library.Orphan) (bool, error) {
 	id, err := youtube.VideoID(item.ID)
 	if err != nil || id != item.ID {
-		return false, fmt.Errorf("geçersiz kütüphane kimliği")
+		return false, i18n.Err("app.clean_invalid_id")
 	}
 	lock, err := download.Lock(ctx, filepath.Dir(dbPath), id)
 	if err != nil {
@@ -57,7 +57,7 @@ func cleanOne(ctx context.Context, db *library.Store, dbPath, musicDir string, i
 	defer func() { _ = lock.Close() }()
 	return db.CleanOrphan(ctx, item, func(path string) error {
 		if filepath.Dir(filepath.Clean(path)) != musicDir {
-			return fmt.Errorf("dosya yapılandırılan müzik dizininde değil")
+			return i18n.Err("app.clean_outside_music_dir")
 		}
 		dir, err := os.OpenRoot(musicDir)
 		if errors.Is(err, os.ErrNotExist) {
@@ -76,7 +76,7 @@ func cleanOne(ctx context.Context, db *library.Store, dbPath, musicDir string, i
 			return err
 		}
 		if !info.Mode().IsRegular() {
-			return fmt.Errorf("normal bir ses dosyası değil")
+			return i18n.Err("app.clean_not_regular")
 		}
 		return dir.Remove(name)
 	})

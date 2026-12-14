@@ -2,12 +2,12 @@ package app
 
 import (
 	"context"
-	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 
 	"github.com/kaset-player/kaset/internal/config"
+	"github.com/kaset-player/kaset/internal/i18n"
 	"github.com/kaset-player/kaset/internal/library"
 	"github.com/kaset-player/kaset/internal/localmedia"
 	"github.com/kaset-player/kaset/internal/youtube"
@@ -35,7 +35,7 @@ func expandHomeDir(dir string) (string, error) {
 	if dir == "~" || strings.HasPrefix(dir, "~/") {
 		home, err := os.UserHomeDir()
 		if err != nil {
-			return "", fmt.Errorf("ev dizini bulunamadı: %w", err)
+			return "", i18n.Errorf("config.home_dir_not_found", err)
 		}
 		if dir == "~" {
 			return home, nil

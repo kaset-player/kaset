@@ -8,6 +8,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/kaset-player/kaset/internal/i18n"
 	"github.com/kaset-player/kaset/internal/library"
 	"github.com/kaset-player/kaset/internal/youtube"
 )
@@ -35,7 +36,7 @@ func (s *Service) ImportPlaylist(ctx context.Context, input, name string, offlin
 	}
 	defer func() { _ = db.Close() }()
 	if err := db.Import(ctx, name, id, offline, tracksFromResults(playlist.Entries)); err != nil {
-		return "", fmt.Errorf("playlist içe aktarılamadı %q: %w", name, err)
+		return "", i18n.Errorf("app.playlist_import", name, err)
 	}
 	return name, s.downloadOffline(ctx, db, name)
 }
@@ -49,7 +50,7 @@ func (s *Service) SyncPlaylist(ctx context.Context, name string) (library.SyncRe
 	defer func() { _ = db.Close() }()
 	id, err := db.RemoteID(ctx, name)
 	if err != nil {
-		return library.SyncReport{}, fmt.Errorf("YouTube playlist %q: %w", name, err)
+		return library.SyncReport{}, i18n.Errorf("app.playlist_sync", name, err)
 	}
 	playlist, err := s.youtube.Playlist(ctx, id)
 	if err != nil {
@@ -70,7 +71,7 @@ func (s *Service) SetPlaylistOffline(ctx context.Context, name string, offline b
 	}
 	defer func() { _ = db.Close() }()
 	if err := db.SetOffline(ctx, name, offline); err != nil {
-		return fmt.Errorf("playlist offline ayarı %q: %w", name, err)
+		return i18n.Errorf("app.playlist_offline", name, err)
 	}
 	if offline {
 		return s.downloadOffline(ctx, db, name)
@@ -113,7 +114,7 @@ func (s *Service) downloadOffline(ctx context.Context, db *library.Store, name s
 		err = errors.Join(err, failure)
 	}
 	if err != nil {
-		return fmt.Errorf("playlist kaydedildi, bazı offline indirmeler tamamlanamadı: %w", err)
+		return i18n.Errorf("app.playlist_offline_partial", err)
 	}
 	return nil
 }
@@ -135,7 +136,7 @@ func (s *Service) ExportPlaylist(ctx context.Context, name string, out io.Writer
 	defer func() { _ = db.Close() }()
 	tracks, err := db.PlaylistTracks(ctx, name)
 	if err != nil {
-		return fmt.Errorf("playlist dışa aktar %q: %w", name, err)
+		return i18n.Errorf("app.playlist_export", name, err)
 	}
 	var content strings.Builder
 	content.WriteString("#EXTM3U\n")

@@ -8,10 +8,13 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/kaset-player/kaset/internal/i18n"
 	"github.com/kaset-player/kaset/internal/room"
 )
 
 func TestReadyGateHelpersAndOldServerCompat(t *testing.T) {
+	i18n.Set("en")
+	t.Cleanup(func() { i18n.Set("auto") })
 	// Old server (ReadyGate=false) never sends ready.
 	oldState := RoomState{Video: "aaaaaaaaaaa", TrackSequence: 2, ReadyGate: false}
 	if shouldSendReady(oldState, 0) {
@@ -26,7 +29,7 @@ func TestReadyGateHelpersAndOldServerCompat(t *testing.T) {
 	if !playbackWaiting(newState) {
 		t.Fatal("playbackWaiting should be true while Gate is active")
 	}
-	if got := gateStatusText(newState.Gate); got != "Başlamak için bekleniyor · 2/3 hazır · 9 sn" {
+	if got := gateStatusText(newState.Gate); got != "Waiting to start · 2/3 ready · 9 s" {
 		t.Fatalf("unexpected gateStatusText: %q", got)
 	}
 

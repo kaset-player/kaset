@@ -3,13 +3,13 @@ package app
 import (
 	"context"
 	"errors"
-	"fmt"
 	"os"
 	"path/filepath"
 	"time"
 
 	"github.com/kaset-player/kaset/internal/config"
 	"github.com/kaset-player/kaset/internal/download"
+	"github.com/kaset-player/kaset/internal/i18n"
 	"github.com/kaset-player/kaset/internal/library"
 	"github.com/kaset-player/kaset/internal/youtube"
 )
@@ -44,7 +44,7 @@ func (s *Service) DownloadProgress(ctx context.Context, input, format string, pr
 		format = settings.AudioFormat
 	}
 	if !config.AudioFormat(format) {
-		return "", fmt.Errorf("ses biçimi opus, m4a veya mp3 olmalı")
+		return "", i18n.Err("app.audio_format_invalid")
 	}
 	db, err := library.Open(ctx, paths.Library)
 	if err != nil {
@@ -54,7 +54,7 @@ func (s *Service) DownloadProgress(ctx context.Context, input, format string, pr
 	// Lock relative to the database so callers using different music paths still serialize.
 	lock, err := download.Lock(ctx, filepath.Dir(paths.Library), id)
 	if err != nil {
-		return "", fmt.Errorf("indirme kilidi: %w", err)
+		return "", i18n.Errorf("app.download_lock", err)
 	}
 	defer func() { _ = lock.Close() }()
 
@@ -66,13 +66,13 @@ func (s *Service) DownloadProgress(ctx context.Context, input, format string, pr
 		return t.Path, nil
 	}
 	if err := os.MkdirAll(settings.MusicDir, 0o700); err != nil {
-		return "", fmt.Errorf("müzik dizini: %w", err)
+		return "", i18n.Errorf("app.music_dir", err)
 	}
 	if existing, err := download.Existing(settings.MusicDir, id); err != nil {
 		return "", err
 	} else if existing != "" {
 		if err := download.Verify(ctx, existing); err != nil {
-			return "", fmt.Errorf("mevcut müzik dosyası doğrulanamadı %q: %w", existing, err)
+			return "", i18n.Errorf("app.existing_audio_verify", existing, err)
 		}
 		if t.Title == "" {
 			t.ID, t.Title = id, id
@@ -105,11 +105,11 @@ func (s *Service) DownloadProgress(ctx context.Context, input, format string, pr
 		return "", err
 	}
 	if file.ID != id {
-		return "", fmt.Errorf("indirilen video kimliği eşleşmiyor: %q", file.ID)
+		return "", i18n.Errorf("app.downloaded_id_mismatch", file.ID)
 	}
 	path = filepath.Join(settings.MusicDir, filepath.Base(file.Path))
 	if err := os.Link(file.Path, path); err != nil {
-		return "", fmt.Errorf("indirme tamamlanamadı: %w", err)
+		return "", i18n.Errorf("app.download_incomplete", err)
 	}
 	err = db.FinishDownload(ctx, library.Track{
 		ID: id, Title: file.Title, Artist: file.Artist, Duration: file.Duration, Thumbnail: file.Thumbnail, Path: path,
@@ -132,7 +132,7 @@ func fetchDownload(ctx context.Context, runner download.Runner, root, url, forma
 	}
 	file, retryErr := download.Fetch(ctx, runner, authenticated, url, format, browser)
 	if retryErr != nil {
-		return download.File{}, fmt.Errorf("tarayıcı oturumuyla indirme başarısız: %w", retryErr)
+		return download.File{}, i18n.Errorf("app.download_browser_failed", retryErr)
 	}
 	return file, nil
 }

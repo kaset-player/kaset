@@ -13,6 +13,7 @@ import (
 	protocol "github.com/kaset-player/kaset-protocol"
 
 	"github.com/kaset-player/kaset/internal/config"
+	"github.com/kaset-player/kaset/internal/i18n"
 	"github.com/kaset-player/kaset/internal/update"
 	"github.com/kaset-player/kaset/internal/version"
 )
@@ -63,9 +64,9 @@ func (s *Service) CheckUpdateNotice(ctx context.Context) (UpdateNotice, bool) {
 		return UpdateNotice{}, false
 	}
 	critical := res.Manifest.Severity == "critical"
-	text := fmt.Sprintf("Yeni sürüm %s var · kaset update", res.Manifest.Version)
+	text := i18n.T("app.update_banner", res.Manifest.Version)
 	if critical {
-		text = fmt.Sprintf("Kritik güncelleme %s var · kaset update", res.Manifest.Version)
+		text = i18n.T("app.update_banner_critical", res.Manifest.Version)
 	}
 	return UpdateNotice{Version: res.Manifest.Version, Critical: critical, Text: text}, true
 }
@@ -80,7 +81,7 @@ func (s *Service) SkipUpdate(ver string) error {
 }
 
 // ErrPeerBlocked indicates the remote room server is below a critical compatibility threshold.
-var ErrPeerBlocked = errors.New("oda sunucusu kritik güvenlik eşiğinin altında")
+var ErrPeerBlocked = i18n.Err("app.peer_blocked")
 
 var peerBlockGrace = 8 * time.Second
 
@@ -107,9 +108,9 @@ func (s *Service) PeerBlock(serverVersion string) string {
 	}
 	label := serverVersion
 	if label == "" {
-		label = "bilinmiyor"
+		label = i18n.T("app.unknown_version")
 	}
-	return fmt.Sprintf("Bu sunucu kritik güvenlik eşiğinin altında (%s < %s). Bağlantı 8 sn içinde kapatılacak.", label, *block)
+	return i18n.T("app.peer_block_msg", label, *block)
 }
 
 // PeerWarning checks a room server's version against the client's cached signed manifest.
@@ -131,9 +132,9 @@ func (s *Service) PeerWarning(serverVersion string) string {
 	}
 	label := serverVersion
 	if label == "" {
-		label = "bilinmiyor"
+		label = i18n.T("app.unknown_version")
 	}
-	return fmt.Sprintf("Bu sunucu güncel değil (%s). Sunucu yöneticisine bildir.", label)
+	return i18n.T("app.peer_warn_msg", label)
 }
 
 // ApplyUpdate downloads, verifies, and applies the latest signed release according to install kind.
@@ -143,7 +144,7 @@ func (s *Service) ApplyUpdate(ctx context.Context, out io.Writer) error {
 		return err
 	}
 	if !res.Available || res.Manifest == nil {
-		_, _ = fmt.Fprintf(out, "Kaset güncel (%s).\n", version.Number)
+		_, _ = fmt.Fprint(out, i18n.T("app.update_up_to_date", version.Number))
 		return nil
 	}
 	exe, err := os.Executable()
@@ -153,16 +154,16 @@ func (s *Service) ApplyUpdate(ctx context.Context, out io.Writer) error {
 	kind := update.DetectInstallKind(exe, version.Number)
 	switch kind {
 	case update.InstallDev:
-		_, _ = fmt.Fprintf(out, "Yeni sürüm %s mevcut, ancak yerel geliştirme (dev) derlemesi kullanıyorsun.\n", res.Manifest.Version)
+		_, _ = fmt.Fprint(out, i18n.T("app.update_dev_build", res.Manifest.Version))
 		return nil
 	case update.InstallArchPacman:
-		_, _ = fmt.Fprintf(out, "Yeni sürüm %s mevcut. %s\n", res.Manifest.Version, update.InstallHint(kind))
+		_, _ = fmt.Fprint(out, i18n.T("app.update_external_managed", res.Manifest.Version, update.InstallHint(kind)))
 		return nil
 	}
 	platformKey := update.CurrentPlatformKey()
 	art, ok := res.Manifest.Artifacts[platformKey]
 	if !ok {
-		return fmt.Errorf("%s platformu için yayın paketi bulunamadı", platformKey)
+		return i18n.Errorf("app.update_platform_missing", platformKey)
 	}
 	tmpDir, err := os.MkdirTemp("", "kaset-update-*")
 	if err != nil {
@@ -170,7 +171,7 @@ func (s *Service) ApplyUpdate(ctx context.Context, out io.Writer) error {
 	}
 	defer func() { _ = os.RemoveAll(tmpDir) }()
 
-	_, _ = fmt.Fprintf(out, "Kaset %s indiriliyor ve doğrulanıyor…\n", res.Manifest.Version)
+	_, _ = fmt.Fprint(out, i18n.T("app.update_downloading", res.Manifest.Version))
 	downloaded, err := update.DownloadAndVerify(ctx, art, update.DefaultPublicKeys(), nil, false, tmpDir)
 	if err != nil {
 		return err
@@ -178,7 +179,7 @@ func (s *Service) ApplyUpdate(ctx context.Context, out io.Writer) error {
 	backupLibraryDB()
 
 	if runtime.GOOS == "windows" {
-		_, _ = fmt.Fprintf(out, "Doğrulanan Windows kurucusu hazır: %s\nKurulumu tamamlamak için kurucuyu çalıştır.\n", downloaded)
+		_, _ = fmt.Fprint(out, i18n.T("app.update_windows_ready", downloaded))
 		return nil
 	}
 
@@ -188,12 +189,12 @@ func (s *Service) ApplyUpdate(ctx context.Context, out io.Writer) error {
 	}
 	if err := update.ApplyBinary(ctx, exe, candidate); err != nil {
 		if errors.Is(err, update.ErrPermission) {
-			_, _ = fmt.Fprintf(out, "Paket doğrulandı ancak %s konumuna yazma izni yok.\nGüncellemek için çalıştır: sudo kaset update\n", exe)
+			_, _ = fmt.Fprint(out, i18n.T("app.update_permission_hint", exe))
 			return nil
 		}
 		return err
 	}
-	_, _ = fmt.Fprintf(out, "Kaset %s sürümüne güncellendi (önceki kopya: %s.prev).\n", res.Manifest.Version, exe)
+	_, _ = fmt.Fprint(out, i18n.T("app.update_success", res.Manifest.Version, exe))
 	return nil
 }
 

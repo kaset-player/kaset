@@ -6,13 +6,14 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/kaset-player/kaset/internal/i18n"
 	"github.com/kaset-player/kaset/internal/library"
 	"github.com/kaset-player/kaset/internal/localmedia"
 	"github.com/kaset-player/kaset/internal/room"
 )
 
 // ErrRoomLocalMediaUnsupported indicates the room server does not advertise X-Kaset-Local-Media.
-var ErrRoomLocalMediaUnsupported = errors.New("sunucu güncellenmeli: bu sunucu yerel müzik paylaşımını desteklemiyor")
+var ErrRoomLocalMediaUnsupported = i18n.Err("app.room_local_unsupported")
 
 // RoomLocalMatch describes the outcome of matching a room LocalDescriptor against the local library.
 type RoomLocalMatch struct {
@@ -51,10 +52,10 @@ func (s *Service) buildRoomLocalTrack(ctx context.Context, trackID string) (room
 
 	track, err := db.TrackByID(ctx, trackID)
 	if err != nil {
-		return room.Track{}, fmt.Errorf("yerel şarkı bulunamadı: %w", err)
+		return room.Track{}, i18n.Errorf("app.local_track_not_found_err", err)
 	}
 	if track.Missing || !regularFile(track.Path) {
-		return room.Track{}, errors.New("yerel dosya diskte bulunamadı")
+		return room.Track{}, i18n.Err("app.local_file_missing")
 	}
 	hash := ""
 	if settings.LocalMedia.ShareHash {
@@ -152,7 +153,7 @@ func (s *Service) ResolveRoomLocalTrack(ctx context.Context, desc *room.LocalDes
 func (s *Service) ApproveRoomLocalMatch(ctx context.Context, desc *room.LocalDescriptor, trackID string) error {
 	key := remoteDescriptorKey(desc)
 	if key == "" || trackID == "" {
-		return errors.New("geçersiz yerel eşleşme onayı")
+		return i18n.Err("app.local_approval_invalid")
 	}
 	db, err := openLibrary(ctx)
 	if err != nil {
@@ -161,7 +162,7 @@ func (s *Service) ApproveRoomLocalMatch(ctx context.Context, desc *room.LocalDes
 	defer func() { _ = db.Close() }()
 	if _, err := db.TrackByID(ctx, trackID); err != nil {
 		if errors.Is(err, library.ErrNotFound) {
-			return errors.New("yerel şarkı bulunamadı")
+			return i18n.Err("app.local_track_not_found")
 		}
 		return err
 	}

@@ -2,10 +2,10 @@ package app
 
 import (
 	"context"
-	"fmt"
 	"math"
 	"time"
 
+	"github.com/kaset-player/kaset/internal/i18n"
 	"github.com/kaset-player/kaset/internal/localmedia"
 	"github.com/kaset-player/kaset/internal/room"
 )
@@ -89,9 +89,9 @@ func (p *roomPlayback) sync(ctx context.Context, s *Service, client *room.Client
 				p.localMissing = true
 				p.ready = true
 				if matchErr == nil && match.Kind == localmedia.MatchProbable && !match.Approved {
-					status("Olası yerel eşleşme (onay gerekli): " + match.CandidateTitle)
+					status(i18n.T("app.local_probable_pending", match.CandidateTitle))
 				} else {
-					status("Dosya yok: " + state.Title)
+					status(i18n.T("app.local_file_none", state.Title))
 				}
 				if shouldSendReady(state, p.readySentSeq) {
 					if _, rErr := client.Ready(ctx, state.TrackSequence); rErr == nil {
@@ -104,7 +104,7 @@ func (p *roomPlayback) sync(ctx context.Context, s *Service, client *room.Client
 			if err != nil {
 				p.localMissing = true
 				p.ready = true
-				status("Dosya yok: " + state.Title)
+				status(i18n.T("app.local_file_none", state.Title))
 				if shouldSendReady(state, p.readySentSeq) {
 					if _, rErr := client.Ready(ctx, state.TrackSequence); rErr == nil {
 						p.readySentSeq = state.TrackSequence
@@ -117,7 +117,7 @@ func (p *roomPlayback) sync(ctx context.Context, s *Service, client *room.Client
 			go func() { result <- playback.Wait(ctx) }()
 			p.finished = result
 			p.deadline = time.Now().Add(35 * time.Second)
-			status("Yerel parça: " + state.Title)
+			status(i18n.T("app.local_track_playing", state.Title))
 		} else {
 			playback, err := startRoomSource(ctx, s, cache, state, volume, showVideo)
 			if err != nil {
@@ -131,7 +131,7 @@ func (p *roomPlayback) sync(ctx context.Context, s *Service, client *room.Client
 			go func() { result <- playback.Wait(ctx) }()
 			p.finished = result
 			p.deadline = time.Now().Add(35 * time.Second)
-			status("Parça: " + p.video)
+			status(i18n.T("app.room_track_playing", p.video))
 		}
 	} else if p.localMissing {
 		if shouldSendReady(state, p.readySentSeq) {
@@ -177,7 +177,7 @@ func (p *roomPlayback) sync(ctx context.Context, s *Service, client *room.Client
 			dur, dErr := p.playback.player.Duration(ctx)
 			if (sErr != nil && dErr != nil) || (sErr == nil && !seekable && (dErr != nil || dur <= 0)) {
 				if time.Now().After(p.deadline) {
-					return fmt.Errorf("video akışı hazırlanamadı")
+					return i18n.Err("app.video_stream_failed")
 				}
 				return nil
 			}
@@ -244,7 +244,7 @@ func playbackWaiting(state RoomState) bool {
 }
 
 func gateStatusText(gate *room.Gate) string {
-	return fmt.Sprintf("Başlamak için bekleniyor · %d/%d hazır · %d sn", gate.Ready, gate.Total, int(math.Ceil(gate.ExpiresIn)))
+	return i18n.T("app.gate_waiting", gate.Ready, gate.Total, int(math.Ceil(gate.ExpiresIn)))
 }
 
 func startRoomSource(ctx context.Context, s *Service, cache *roomAudioCache, state RoomState, volume int, showVideo bool) (*Playback, error) {
@@ -270,7 +270,7 @@ func (p *roomPlayback) syncPendingMode(ctx context.Context, s *Service, cache *r
 		if err != nil {
 			failed := showVideo
 			p.pendingFailedFor = &failed
-			status("Video geçişi başlatılamadı; mevcut oynatma sürüyor.")
+			status(i18n.T("app.video_handoff_start_failed"))
 			return
 		}
 		result := make(chan error, 1)
@@ -290,7 +290,7 @@ func (p *roomPlayback) syncPendingMode(ctx context.Context, s *Service, cache *r
 		if err != nil {
 			failed := showVideo
 			p.pendingFailedFor = &failed
-			status("Video geçişi açılamadı; mevcut oynatma sürüyor.")
+			status(i18n.T("app.video_handoff_open_failed"))
 		}
 		return
 	default:
@@ -300,7 +300,7 @@ func (p *roomPlayback) syncPendingMode(ctx context.Context, s *Service, cache *r
 		p.closePending()
 		failed := showVideo
 		p.pendingFailedFor = &failed
-		status("Video geçişi zaman aşımına uğradı; mevcut oynatma sürüyor.")
+		status(i18n.T("app.video_handoff_timeout"))
 		return
 	}
 
@@ -351,7 +351,7 @@ func (p *roomPlayback) syncPendingMode(ctx context.Context, s *Service, cache *r
 func (p *roomPlayback) skip(status func(string), err error) {
 	p.close()
 	p.failed = true
-	status(fmt.Sprintf("Parça açılamadı. %s · Sonraki parça bekleniyor.", roomMetadata(err.Error())))
+	status(i18n.T("app.room_track_open_failed", roomMetadata(err.Error())))
 }
 
 func (p *roomPlayback) applyLocalControl(ctx context.Context, client *room.Client, state RoomState, showVideo bool, status func(string)) (RoomState, bool) {
@@ -364,7 +364,7 @@ func (p *roomPlayback) applyLocalControl(ctx context.Context, client *room.Clien
 		return state, waiting
 	}
 	if !state.Owner && !state.CanControl {
-		status("Bu odada oynatmayı yalnızca yönetici kontrol edebilir.")
+		status(i18n.T("app.room_owner_only_control"))
 		return state, false
 	}
 	updated, err := client.Control(ctx, cmd)

@@ -2,12 +2,12 @@ package app
 
 import (
 	"context"
-	"fmt"
 	"net/url"
 	"strings"
 	"unicode"
 
 	"github.com/kaset-player/kaset/internal/config"
+	"github.com/kaset-player/kaset/internal/i18n"
 	"github.com/kaset-player/kaset/internal/room"
 )
 
@@ -26,7 +26,7 @@ func (s *Service) SaveRoomServer(ctx context.Context, profile RoomServer) error 
 		return err
 	}
 	if len(base) > 512 {
-		return fmt.Errorf("sunucu adresi çok uzun")
+		return i18n.Err("app.server_url_too_long")
 	}
 	address, err := url.Parse(base)
 	if err != nil {
@@ -38,7 +38,7 @@ func (s *Service) SaveRoomServer(ctx context.Context, profile RoomServer) error 
 	profile.Username = strings.TrimSpace(profile.Username)
 	if len(profile.Name) > 80 || len(profile.Username) > 64 ||
 		strings.ContainsFunc(profile.Name+profile.Username, invalidProfileCharacter) {
-		return fmt.Errorf("sunucu adı veya kullanıcı adı geçersiz")
+		return i18n.Err("app.server_or_user_invalid")
 	}
 	return config.SaveRoomServer(ctx, profile)
 }

@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/kaset-player/kaset/internal/config"
+	"github.com/kaset-player/kaset/internal/i18n"
 	"github.com/kaset-player/kaset/internal/room"
 	"github.com/kaset-player/kaset/internal/youtube"
 )
@@ -94,7 +95,9 @@ func TestQueueExternalRoomTrackWithOldAndNewServers(t *testing.T) {
 	defer oldServer.Close()
 	_, oldInvite := r.Links("http://" + strings.TrimPrefix(oldServer.URL, "http://"))
 	oldInvite = strings.Replace(oldInvite, "http://127.0.0.1", "http://localhost", 1)
-	if err := queueExternalRoomTrackWith(ctx, oldInvite, "https://example.com/a", nil, allowHost, simOK); err == nil || !strings.Contains(err.Error(), "güncelle") {
+	i18n.Set("en")
+	t.Cleanup(func() { i18n.Set("auto") })
+	if err := queueExternalRoomTrackWith(ctx, oldInvite, "https://example.com/a", nil, allowHost, simOK); err == nil || !strings.Contains(err.Error(), "update") {
 		t.Fatalf("expected upgrade error on old server, got: %v", err)
 	}
 

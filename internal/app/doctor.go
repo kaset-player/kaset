@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/kaset-player/kaset/internal/config"
+	"github.com/kaset-player/kaset/internal/i18n"
 	"github.com/kaset-player/kaset/internal/update"
 	"github.com/kaset-player/kaset/internal/version"
 )
@@ -69,12 +70,12 @@ func (s *Service) Doctor(ctx context.Context) (DoctorReport, error) {
 		check := checkTool(ctx, probe.name, probe.program, probe.args...)
 		check.Optional = probe.optional
 		if check.Name == "mutagen" && check.Status == "missing" && check.Detail == "" {
-			check.Detail = "Opus kapakları için gerekli"
+			check.Detail = i18n.T("app.doctor_mutagen_detail")
 		}
 		if check.Name == "yt-dlp" && check.Status == "ok" {
 			ver, _, _ := strings.Cut(check.Version, "-")
 			if date, err := time.Parse("2006.01.02", ver); err == nil && time.Since(date) > 30*24*time.Hour {
-				check.Detail = "sürüm 30 günden eski"
+				check.Detail = i18n.T("app.doctor_ytdlp_old")
 			}
 		}
 		report.Tools = append(report.Tools, check)
@@ -99,7 +100,7 @@ func checkTool(ctx context.Context, name, program string, args ...string) Depend
 	case errors.Is(err, exec.ErrNotFound):
 		check.Status = "missing"
 		if name != program {
-			check.Detail = program + " bulunamadı"
+			check.Detail = i18n.T("app.doctor_missing_program", program)
 		}
 	default:
 		var exit *exec.ExitError

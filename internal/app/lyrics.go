@@ -2,12 +2,12 @@ package app
 
 import (
 	"context"
-	"fmt"
 	"io"
 	"os"
 	"path/filepath"
 	"strings"
 
+	"github.com/kaset-player/kaset/internal/i18n"
 	"github.com/kaset-player/kaset/internal/youtube"
 )
 
@@ -17,7 +17,7 @@ func (s *Service) Lyrics(ctx context.Context, target string) (string, error) {
 	if !regularFile(path) {
 		id, err := youtube.VideoID(target)
 		if err != nil {
-			return "", fmt.Errorf("ses dosyası veya indirilmiş video bulunamadı: %q", target)
+			return "", i18n.Errorf("app.lyrics_target_not_found", target)
 		}
 		db, err := openLibrary(ctx)
 		if err != nil {
@@ -26,7 +26,7 @@ func (s *Service) Lyrics(ctx context.Context, target string) (string, error) {
 		defer func() { _ = db.Close() }()
 		track, err := db.TrackByID(ctx, id)
 		if err != nil || track.Path == "" {
-			return "", fmt.Errorf("video için yerel ses dosyası bulunamadı: %s", id)
+			return "", i18n.Errorf("app.lyrics_local_not_found", id)
 		}
 		path = track.Path
 	}
@@ -41,18 +41,18 @@ func (s *Service) Lyrics(ctx context.Context, target string) (string, error) {
 		}
 		file, err := os.Open(sidecar)
 		if err != nil {
-			return "", fmt.Errorf("şarkı sözü dosyası: %w", err)
+			return "", i18n.Errorf("app.lyrics_file", err)
 		}
 		const limit = 256 << 10
 		data, readErr := io.ReadAll(io.LimitReader(file, limit+1))
 		_ = file.Close()
 		if readErr != nil {
-			return "", fmt.Errorf("şarkı sözleri okunamadı: %w", readErr)
+			return "", i18n.Errorf("app.lyrics_read", readErr)
 		}
 		if len(data) > limit {
-			return "", fmt.Errorf("şarkı sözü dosyası 256 KiB sınırını aşıyor")
+			return "", i18n.Err("app.lyrics_too_large")
 		}
 		return string(data), nil
 	}
-	return "", fmt.Errorf("şarkı sözü dosyası bulunamadı: %q", base)
+	return "", i18n.Errorf("app.lyrics_not_found", base)
 }

@@ -9,6 +9,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/kaset-player/kaset/internal/config"
+	"github.com/kaset-player/kaset/internal/i18n"
 	"github.com/kaset-player/kaset/internal/localmedia"
 	"github.com/kaset-player/kaset/internal/room"
 	"github.com/kaset-player/kaset/internal/youtube"
@@ -125,7 +126,7 @@ func (s *Service) followRoom(ctx context.Context, client *room.Client, status fu
 				update(state)
 			}
 			if disconnected {
-				status("Odaya yeniden bağlanıldı.")
+				status(i18n.T("app.room_reconnected"))
 				disconnected = false
 			}
 			if state.Source != "" && !isExternalSourceAllowed(state.Source, approvedSource, config.IsTrustedExternalMedia) {
@@ -133,7 +134,7 @@ func (s *Service) followRoom(ctx context.Context, client *room.Client, status fu
 				playback = roomPlayback{}
 				if blockedSource != state.Source {
 					blockedSource = state.Source
-					status("Harici bağlantı bekliyor. Birlikte ekranında o ile incele ve aç.")
+					status(i18n.T("app.room_external_waiting"))
 				}
 				sendImmediateReady(ctx, client, state, &skippedReadySeq)
 			} else if state.Video != "" && !waitingForSeek {
@@ -153,7 +154,7 @@ func (s *Service) followRoom(ctx context.Context, client *room.Client, status fu
 		} else if !disconnected {
 			disconnected = true
 			deadline = time.Now().Add(time.Minute)
-			status("Bağlantı kesildi. Oda yeniden deneniyor…")
+			status(i18n.T("app.room_disconnected"))
 			if playErr := playback.pause(ctx); playErr != nil && ctx.Err() == nil {
 				playback.skip(status, playErr)
 			}
@@ -262,7 +263,7 @@ func queueExternalRoomTrackWith(
 		return err
 	}
 	if !state.ExternalMedia {
-		return fmt.Errorf("harici bağlantılar için Kaset oda sunucusunu güncelle")
+		return i18n.Err("app.room_external_upgrade")
 	}
 	cmd := room.Command{Action: "append", Tracks: []room.Track{track}}
 	if after != nil {
@@ -298,7 +299,7 @@ func (s *Service) resolveRoomPlaylist(ctx context.Context, id string) (youtube.P
 	}
 	list, err := s.youtube.RoomPlaylist(ctx, id, settings.YouTube.CookiesFromBrowser, room.QueueLimit)
 	if errors.Is(err, youtube.ErrPlaylistTooLarge) {
-		return youtube.Playlist{}, fmt.Errorf("oda playlist’i en fazla %d parça içerebilir: %w", room.QueueLimit, err)
+		return youtube.Playlist{}, i18n.Errorf("app.room_playlist_limit", room.QueueLimit, err)
 	}
 	return list, err
 }
@@ -318,7 +319,7 @@ func (s *Service) QueueRoomTracks(ctx context.Context, invite string, results []
 		return err
 	}
 	if len(results) == 0 || len(results) > room.QueueLimit {
-		return fmt.Errorf("tek seferde 1 ile %d arasında parça eklenebilir", room.QueueLimit)
+		return i18n.Errorf("app.room_batch_limit", room.QueueLimit)
 	}
 	client, err := room.Join(invite)
 	if err != nil {
