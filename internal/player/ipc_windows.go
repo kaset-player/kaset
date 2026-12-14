@@ -2,12 +2,13 @@ package player
 
 import (
 	"context"
-	"fmt"
 	"os"
 	"path/filepath"
 	"time"
 
 	"golang.org/x/sys/windows"
+
+	"github.com/kaset-player/kaset/internal/i18n"
 )
 
 const (
@@ -30,16 +31,16 @@ func dialIPC(ctx context.Context, address string, pid int) (ipcConn, error) {
 	handle, err := windows.CreateFile(name, windows.GENERIC_READ|windows.GENERIC_WRITE, 0, nil, windows.OPEN_EXISTING,
 		windows.FILE_FLAG_OVERLAPPED|windows.SECURITY_SQOS_PRESENT|windows.SECURITY_IDENTIFICATION, 0)
 	if err != nil {
-		return nil, fmt.Errorf("Windows named pipe açılamadı: %w", err)
+		return nil, i18n.Errorf("player.win_pipe_open", err)
 	}
 	var peer uint32
 	if err := windows.GetNamedPipeServerProcessId(handle, &peer); err != nil {
 		_ = windows.CloseHandle(handle)
-		return nil, fmt.Errorf("Windows named pipe süreci doğrulanamadı: %w", err)
+		return nil, i18n.Errorf("player.win_pipe_verify", err)
 	}
 	if peer != uint32(pid) {
 		_ = windows.CloseHandle(handle)
-		return nil, fmt.Errorf("mpv IPC bağlantısı beklenen sürece ait değil")
+		return nil, i18n.Err("player.win_pipe_mismatch")
 	}
 	return os.NewFile(uintptr(handle), address), nil
 }

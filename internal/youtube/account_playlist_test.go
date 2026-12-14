@@ -7,9 +7,13 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/kaset-player/kaset/internal/i18n"
 )
 
 func TestAccountPlaylists(t *testing.T) {
+	i18n.Set("en")
+	t.Cleanup(func() { i18n.Set("auto") })
 	data, err := os.ReadFile("testdata/account_playlists_flat.json")
 	if err != nil {
 		t.Fatal(err)
@@ -23,7 +27,7 @@ func TestAccountPlaylists(t *testing.T) {
 		return data, nil
 	}))
 	lists, err := client.AccountPlaylists(t.Context(), profile)
-	if err != nil || !slices.Equal(lists, []AccountPlaylist{{"LL", "Beğenilenler"}, {"WL", "Daha Sonra İzle"}, {"PLsynthetic1", "Örnek liste"}}) {
+	if err != nil || !slices.Equal(lists, []AccountPlaylist{{"LL", "Liked Videos"}, {"WL", "Watch Later"}, {"PLsynthetic1", "Örnek liste"}}) {
 		t.Fatalf("lists = %v, error = %v", lists, err)
 	}
 }

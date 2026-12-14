@@ -5,13 +5,13 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
 	"time"
 
+	"github.com/kaset-player/kaset/internal/i18n"
 	"github.com/kaset-player/kaset/internal/platform"
 )
 
@@ -32,7 +32,7 @@ type Runner interface {
 }
 
 // ErrSignInRequired marks yt-dlp diagnostics that explicitly require a YouTube account.
-var ErrSignInRequired = errors.New("YouTube oturumu gerekli")
+var ErrSignInRequired = i18n.Err("download.sign_in_required")
 
 // Fetch downloads and embeds metadata and centered square cover art in a staging directory.
 func Fetch(ctx context.Context, runner Runner, dir, url, format, browser string) (File, error) {
@@ -53,15 +53,15 @@ func Fetch(ctx context.Context, runner Runner, dir, url, format, browser string)
 		if ctx.Err() == nil && signInRequired(err.Error()) {
 			err = errors.Join(ErrSignInRequired, err)
 		}
-		return File{}, fmt.Errorf("ses indirilemedi: %w", err)
+		return File{}, i18n.Errorf("download.audio_failed", err)
 	}
 	var file File
 	if err := json.Unmarshal(output, &file); err != nil {
-		return File{}, fmt.Errorf("indirme sonucu okunamadı: %w", err)
+		return File{}, i18n.Errorf("download.read_result", err)
 	}
 	if !filepath.IsAbs(file.Path) || filepath.Dir(filepath.Clean(file.Path)) != dir ||
 		filepath.Ext(file.Path) != "."+format || file.Title == "" {
-		return File{}, fmt.Errorf("geçersiz indirme yolu veya metadata: %q", file.Path)
+		return File{}, i18n.Errorf("download.invalid_path_meta", file.Path)
 	}
 	if err := Verify(ctx, file.Path); err != nil {
 		return File{}, err
@@ -76,10 +76,10 @@ func Fetch(ctx context.Context, runner Runner, dir, url, format, browser string)
 func Verify(ctx context.Context, path string) error {
 	info, err := os.Lstat(path)
 	if err != nil {
-		return fmt.Errorf("indirilen dosya: %w", err)
+		return i18n.Errorf("download.file_stat", err)
 	}
 	if !info.Mode().IsRegular() || info.Size() == 0 {
-		return fmt.Errorf("indirilen dosya geçersiz: %q", path)
+		return i18n.Errorf("download.invalid_file", path)
 	}
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
@@ -87,7 +87,7 @@ func Verify(ctx context.Context, path string) error {
 		"-show_entries", "stream=codec_type,width,height:stream_disposition=attached_pic",
 		"-of", "json", "-i", path).Output()
 	if err != nil {
-		return fmt.Errorf("gömülü kapak okunamadı: %w", err)
+		return i18n.Errorf("download.read_cover", err)
 	}
 	var probe struct {
 		Streams []struct {
@@ -99,7 +99,7 @@ func Verify(ctx context.Context, path string) error {
 		}
 	}
 	if err := json.Unmarshal(output, &probe); err != nil {
-		return fmt.Errorf("kapak doğrulanamadı: %w", err)
+		return i18n.Errorf("download.verify_cover", err)
 	}
 	audio, squareCover := false, false
 	for _, stream := range probe.Streams {
@@ -109,7 +109,7 @@ func Verify(ctx context.Context, path string) error {
 	if audio && squareCover {
 		return nil
 	}
-	return fmt.Errorf("indirilen seste kare gömülü kapak bulunamadı")
+	return i18n.Err("download.no_square_cover")
 }
 
 // Lock prevents overlapping downloads for the same track across processes.

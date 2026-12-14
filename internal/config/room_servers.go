@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"time"
 
+	"github.com/kaset-player/kaset/internal/i18n"
 	"github.com/kaset-player/kaset/internal/platform"
 )
 
@@ -43,16 +44,16 @@ func readRoomServers(path string) ([]RoomServer, error) {
 		return nil, nil
 	}
 	if err != nil {
-		return nil, fmt.Errorf("sunucu ayarları okunamadı: %w", err)
+		return nil, i18n.Errorf("config.servers_read", err)
 	}
 	defer func() { _ = file.Close() }()
 	decoder := json.NewDecoder(io.LimitReader(file, 256<<10))
 	var servers []RoomServer
 	if err := decoder.Decode(&servers); err != nil {
-		return nil, fmt.Errorf("sunucu ayarları okunamadı: %w", err)
+		return nil, i18n.Errorf("config.servers_read", err)
 	}
 	if decoder.Decode(new(any)) != io.EOF || len(servers) > 100 {
-		return nil, fmt.Errorf("sunucu ayarları geçersiz")
+		return nil, i18n.Err("config.servers_invalid")
 	}
 	return servers, nil
 }
@@ -65,14 +66,14 @@ func SaveRoomServer(ctx context.Context, update RoomServer) error {
 	}
 	dir := filepath.Dir(path)
 	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return fmt.Errorf("sunucu ayar dizini: %w", err)
+		return i18n.Errorf("config.servers_dir", err)
 	}
 	lock, err := os.OpenFile(path+".lock", os.O_CREATE|os.O_RDWR, 0o600)
 	if err != nil {
-		return fmt.Errorf("sunucu ayar kilidi: %w", err)
+		return i18n.Errorf("config.servers_lock", err)
 	}
 	defer func() { _ = lock.Close() }()
-	if err := waitFileLock(ctx, lock, "sunucu ayar kilidi"); err != nil {
+	if err := waitFileLock(ctx, lock, i18n.T("config.servers_lock_name")); err != nil {
 		return err
 	}
 	servers, err := readRoomServers(path)
@@ -92,7 +93,7 @@ func SaveRoomServer(ctx context.Context, update RoomServer) error {
 		return writeRoomServers(path, servers)
 	}
 	if len(servers) >= 100 {
-		return fmt.Errorf("en fazla 100 sunucu kaydedilebilir")
+		return i18n.Err("config.servers_limit")
 	}
 	return writeRoomServers(path, append(servers, update))
 }
@@ -132,10 +133,10 @@ func writeRoomServers(path string, servers []RoomServer) error {
 		err = closeErr
 	}
 	if err != nil {
-		return fmt.Errorf("sunucu ayarları yazılamadı: %w", err)
+		return i18n.Errorf("config.servers_write", err)
 	}
 	if err := os.Rename(file.Name(), path); err != nil {
-		return fmt.Errorf("sunucu ayarları kaydedilemedi: %w", err)
+		return i18n.Errorf("config.servers_save", err)
 	}
 	return nil
 }

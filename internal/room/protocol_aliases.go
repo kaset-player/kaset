@@ -1,8 +1,9 @@
 package room
 
 import (
-	"fmt"
 	"github.com/kaset-player/kaset-protocol"
+
+	"github.com/kaset-player/kaset/internal/i18n"
 )
 
 const (
@@ -51,4 +52,4 @@ func validTrackMedia(track Track) bool     { return protocol.ValidTrackMedia(tra
 func validToken(token string) bool         { return protocol.ValidToken(token) }
 
 // ErrUnauthorized indicates an expired or incorrect invitation.
-var ErrUnauthorized = fmt.Errorf("oda üyeliği sona erdi veya davet geçersiz")
+var ErrUnauthorized = i18n.Err("room.unauthorized")

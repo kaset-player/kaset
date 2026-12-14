@@ -4,12 +4,13 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"io"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
+
+	"github.com/kaset-player/kaset/internal/i18n"
 )
 
 const maxTrustedExternalMedia = 2000
@@ -44,21 +45,21 @@ func IsTrustedExternalMedia(rawURL string) (bool, error) {
 func TrustExternalMedia(ctx context.Context, rawURL string) error {
 	rawURL = strings.TrimSpace(rawURL)
 	if rawURL == "" {
-		return fmt.Errorf("onaylanacak bağlantı boş olamaz")
+		return i18n.Err("config.trusted_url_empty")
 	}
 	path, err := trustedMediaPath()
 	if err != nil {
 		return err
 	}
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
-		return fmt.Errorf("güvenilen medya dizini: %w", err)
+		return i18n.Errorf("config.trusted_dir", err)
 	}
 	lock, err := os.OpenFile(path+".lock", os.O_CREATE|os.O_RDWR, 0o600)
 	if err != nil {
-		return fmt.Errorf("güvenilen medya kilidi: %w", err)
+		return i18n.Errorf("config.trusted_lock", err)
 	}
 	defer func() { _ = lock.Close() }()
-	if err := waitFileLock(ctx, lock, "güvenilen medya kilidi"); err != nil {
+	if err := waitFileLock(ctx, lock, i18n.T("config.trusted_lock_name")); err != nil {
 		return err
 	}
 	list, err := readTrustedMedia(path)
@@ -81,16 +82,16 @@ func readTrustedMedia(path string) ([]string, error) {
 		return nil, nil
 	}
 	if err != nil {
-		return nil, fmt.Errorf("güvenilen medya listesi okunamadı: %w", err)
+		return nil, i18n.Errorf("config.trusted_read", err)
 	}
 	defer func() { _ = file.Close() }()
 	decoder := json.NewDecoder(io.LimitReader(file, 1024<<10))
 	var list []string
 	if err := decoder.Decode(&list); err != nil {
-		return nil, fmt.Errorf("güvenilen medya listesi okunamadı: %w", err)
+		return nil, i18n.Errorf("config.trusted_read", err)
 	}
 	if decoder.Decode(new(any)) != io.EOF || len(list) > maxTrustedExternalMedia {
-		return nil, fmt.Errorf("güvenilen medya listesi geçersiz")
+		return nil, i18n.Err("config.trusted_invalid")
 	}
 	return list, nil
 }
@@ -108,10 +109,10 @@ func writeTrustedMedia(path string, list []string) error {
 		err = closeErr
 	}
 	if err != nil {
-		return fmt.Errorf("güvenilen medya listesi yazılamadı: %w", err)
+		return i18n.Errorf("config.trusted_write", err)
 	}
 	if err := os.Rename(file.Name(), path); err != nil {
-		return fmt.Errorf("güvenilen medya listesi kaydedilemedi: %w", err)
+		return i18n.Errorf("config.trusted_save", err)
 	}
 	return nil
 }

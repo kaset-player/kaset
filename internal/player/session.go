@@ -3,16 +3,17 @@ package player
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
 	"os/exec"
 	"sync"
 	"time"
+
+	"github.com/kaset-player/kaset/internal/i18n"
 )
 
 // ErrMediaUnavailable marks a file that mpv could not load or play.
-var ErrMediaUnavailable = errors.New("parça açılmadı")
+var ErrMediaUnavailable = i18n.Err("player.media_unavailable")
 
 type message struct {
 	ID        uint64          `json:"request_id"`
@@ -64,7 +65,7 @@ func start(ctx context.Context, path, videoOption string, extraArgs []string) (*
 	cmd := exec.CommandContext(processCtx, mpvProgram, append(append([]string{}, extraArgs...), required...)...)
 	if err := cmd.Start(); err != nil {
 		cancel()
-		return nil, fmt.Errorf("mpv başlatılamadı: %w", err)
+		return nil, i18n.Errorf("player.mpv_start", err)
 	}
 
 	process := make(chan struct{})
@@ -97,9 +98,9 @@ func start(ctx context.Context, path, videoOption string, extraArgs []string) (*
 		case <-process:
 			cancel()
 			if processErr != nil {
-				return nil, fmt.Errorf("mpv IPC açılmadan kapandı: %w", processErr)
+				return nil, i18n.Errorf("player.mpv_exited_err", processErr)
 			}
-			return nil, fmt.Errorf("mpv IPC açılmadan kapandı")
+			return nil, i18n.Err("player.mpv_exited")
 		case <-startup.Done():
 			cancel()
 			<-process
@@ -107,9 +108,9 @@ func start(ctx context.Context, path, videoOption string, extraArgs []string) (*
 				return nil, ctx.Err()
 			}
 			if lastDialError != nil {
-				return nil, fmt.Errorf("mpv IPC bağlantısı kurulamadı: %w", lastDialError)
+				return nil, i18n.Errorf("player.mpv_ipc_connect_err", lastDialError)
 			}
-			return nil, fmt.Errorf("mpv IPC bağlantısı kurulamadı: %w", startup.Err())
+			return nil, i18n.Errorf("player.mpv_ipc_connect", startup.Err())
 		case <-ticker.C:
 		}
 	}
@@ -121,7 +122,7 @@ func (s *Session) read() {
 	for {
 		var msg message
 		if err := decoder.Decode(&msg); err != nil {
-			s.readErr = fmt.Errorf("mpv IPC bağlantısı: %w", err)
+			s.readErr = i18n.Errorf("player.mpv_ipc_conn", err)
 			return
 		}
 		switch {
@@ -159,7 +160,7 @@ func (s *Session) Command(ctx context.Context, args ...any) (json.RawMessage, er
 	}
 	defer func() { <-s.command }()
 	if len(args) == 0 {
-		return nil, fmt.Errorf("mpv komutu boş olamaz")
+		return nil, i18n.Err("player.mpv_cmd_empty")
 	}
 	if err := ctx.Err(); err != nil {
 		return nil, err
@@ -196,7 +197,7 @@ func (s *Session) Command(ctx context.Context, args ...any) (json.RawMessage, er
 		if ctx.Err() != nil {
 			return nil, ctx.Err()
 		}
-		return nil, fmt.Errorf("mpv IPC komutu gönderilemedi: %w", err)
+		return nil, i18n.Errorf("player.mpv_cmd_send", err)
 	}
 
 	select {

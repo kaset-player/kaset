@@ -5,10 +5,11 @@ package update
 import (
 	"context"
 	"errors"
-	"fmt"
 	"io"
 	"os"
 	"path/filepath"
+
+	"github.com/kaset-player/kaset/internal/i18n"
 )
 
 // CleanupOldBinary removes stale .old artifacts on platforms that need it (no-op on Unix).
@@ -26,7 +27,7 @@ func ApplyBinary(ctx context.Context, targetPath, newBinaryPath string) error {
 		if errors.Is(err, os.ErrPermission) {
 			return ErrPermission
 		}
-		return fmt.Errorf("hedef dizine yazılamadı: %w", err)
+		return i18n.Errorf("update.target_dir_write", err)
 	}
 	stagedPath := staged.Name()
 	defer func() { _ = os.Remove(stagedPath) }()
@@ -41,7 +42,7 @@ func ApplyBinary(ctx context.Context, targetPath, newBinaryPath string) error {
 	chmodErr := staged.Chmod(0o755)
 	closeErr := staged.Close()
 	if copyErr != nil || chmodErr != nil || closeErr != nil {
-		return fmt.Errorf("yeni ikili kopyalanamadı")
+		return i18n.Err("update.binary_copy")
 	}
 
 	prevPath := targetPath + ".prev"
@@ -57,11 +58,11 @@ func ApplyBinary(ctx context.Context, targetPath, newBinaryPath string) error {
 		if errors.Is(err, os.ErrPermission) {
 			return ErrPermission
 		}
-		return fmt.Errorf("ikili değiştirilemedi: %w", err)
+		return i18n.Errorf("update.binary_replace", err)
 	}
 	if err := VerifyExecutable(ctx, targetPath); err != nil {
 		_ = os.Rename(prevPath, targetPath)
-		return fmt.Errorf("güncelleme sonrası doğrulama başarısız, geri alındı: %w", err)
+		return i18n.Errorf("update.post_verify_rollback", err)
 	}
 	return nil
 }

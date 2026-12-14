@@ -9,6 +9,8 @@ import (
 	"time"
 
 	protocol "github.com/kaset-player/kaset-protocol"
+
+	"github.com/kaset-player/kaset/internal/i18n"
 )
 
 // Checker fetches and verifies signed release manifests with ETag caching.
@@ -67,7 +69,7 @@ func (c *Checker) Check(ctx context.Context, currentVersion string, force bool) 
 	}
 	res, err := client.Do(req)
 	if err != nil {
-		return CheckResult{}, fmt.Errorf("güncelleme denetimi: %w", err)
+		return CheckResult{}, i18n.Errorf("update.check_failed", err)
 	}
 	defer func() { _ = res.Body.Close() }()
 
@@ -79,15 +81,15 @@ func (c *Checker) Check(ctx context.Context, currentVersion string, force bool) 
 		return buildCheckResult(st, currentVersion, now, true), nil
 	}
 	if res.StatusCode != http.StatusOK {
-		return CheckResult{}, fmt.Errorf("güncelleme sunucusu HTTP %d döndürdü", res.StatusCode)
+		return CheckResult{}, i18n.Errorf("update.server_http", res.StatusCode)
 	}
 	data, err := io.ReadAll(io.LimitReader(res.Body, 256<<10))
 	if err != nil {
-		return CheckResult{}, fmt.Errorf("manifest okunamadı: %w", err)
+		return CheckResult{}, i18n.Errorf("update.manifest_read", err)
 	}
 	sigData, err := fetchBytes(ctx, client, manifestURL+".sig", 4096)
 	if err != nil {
-		return CheckResult{}, fmt.Errorf("manifest imzası alınamadı: %w", err)
+		return CheckResult{}, i18n.Errorf("update.manifest_sig", err)
 	}
 	manifest, err := VerifyManifest(data, sigData, keys, now, c.AllowLocalHTTP)
 	if err != nil {
@@ -96,7 +98,7 @@ func (c *Checker) Check(ctx context.Context, currentVersion string, force bool) 
 	// Prevent downgrade relative to an unexpired previously verified manifest.
 	if st.Manifest != nil && now.Before(st.Manifest.ExpiresAt) {
 		if cmp, err := protocol.CompareVersion(manifest.Version, st.Manifest.Version); err == nil && cmp < 0 {
-			return CheckResult{}, fmt.Errorf("manifest sürüm düşürmesi reddedildi (%s < %s)", manifest.Version, st.Manifest.Version)
+			return CheckResult{}, i18n.Errorf("update.downgrade_rejected", manifest.Version, st.Manifest.Version)
 		}
 	}
 	st.CheckedAt = now.UTC()
@@ -131,7 +133,7 @@ func (c *Checker) httpClient(force bool) *http.Client {
 		Timeout: timeout,
 		CheckRedirect: func(req *http.Request, via []*http.Request) error {
 			if len(via) >= 5 {
-				return fmt.Errorf("çok fazla yönlendirme")
+				return i18n.Err("update.too_many_redirects")
 			}
 			if !AllowedDownloadURL(req.URL.String(), allowLocal) {
 				return ErrDisallowedURL

@@ -9,6 +9,8 @@ import (
 	"os/exec"
 	"slices"
 	"strings"
+
+	"github.com/kaset-player/kaset/internal/i18n"
 )
 
 // ExecRunner starts the system yt-dlp executable.
@@ -46,7 +48,7 @@ func (ExecRunner) RunTo(ctx context.Context, output io.Writer, args ...string) e
 	}
 	if err != nil {
 		if authenticated {
-			return fmt.Errorf("yt-dlp tarayıcı oturumuyla işlemi tamamlayamadı: %w", err)
+			return i18n.Errorf("youtube.browser_session_failed", err)
 		}
 		lines := strings.Split(strings.TrimSpace(stderr.String()), "\n")
 		return fmt.Errorf("yt-dlp: %w: %s", err, strings.Join(lines[max(0, len(lines)-3):], "\n"))

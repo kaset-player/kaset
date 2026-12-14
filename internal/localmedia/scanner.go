@@ -4,16 +4,16 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
-	"errors"
-	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
+
+	"github.com/kaset-player/kaset/internal/i18n"
 )
 
 // ErrNotDirectory indicates the configured path is not an accessible directory.
-var ErrNotDirectory = errors.New("klasör bulunamadı")
+var ErrNotDirectory = i18n.Err("localmedia.not_directory")
 
 // LocalIDPrefix prefixes all local media track identifiers.
 const LocalIDPrefix = "local-"
@@ -96,11 +96,11 @@ func CanonicalFolder(dir string) (string, error) {
 	}
 	abs, err := filepath.Abs(dir)
 	if err != nil {
-		return "", fmt.Errorf("klasör yolu çözülemedi: %w", err)
+		return "", i18n.Errorf("localmedia.folder_resolve", err)
 	}
 	realPath, err := filepath.EvalSymlinks(abs)
 	if err != nil {
-		return "", fmt.Errorf("klasör erişilemedi: %w", err)
+		return "", i18n.Errorf("localmedia.folder_access", err)
 	}
 	info, err := os.Stat(realPath)
 	if err != nil || !info.IsDir() {

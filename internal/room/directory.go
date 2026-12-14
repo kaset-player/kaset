@@ -4,16 +4,16 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
 	"net/http"
 
+	"github.com/kaset-player/kaset/internal/i18n"
 	"github.com/kaset-player/kaset/internal/version"
 )
 
 // ErrCreationKeyRequired indicates that the server explicitly restricts room creation.
-var ErrCreationKeyRequired = errors.New("sunucu oda oluşturma anahtarı gerekli veya yanlış")
+var ErrCreationKeyRequired = i18n.Err("room.creation_key_required")
 
 // Directory connects to a server's public lobby.
 type Directory struct {
@@ -48,7 +48,7 @@ func (d *Directory) Create(ctx context.Context, input CreateRoom) (string, error
 // Enter joins an existing room with the supplied password.
 func (d *Directory) Enter(ctx context.Context, id, username, clientID, password string) (string, error) {
 	if !validToken(id) {
-		return "", fmt.Errorf("geçersiz oda kimliği")
+		return "", i18n.Err("room.invalid_room_id")
 	}
 	return d.enter(ctx, memberPath(id)+"/join", struct {
 		Username string `json:"username"`
@@ -63,7 +63,7 @@ func (d *Directory) enter(ctx context.Context, path string, input any) (string, 
 		return "", err
 	}
 	if !validToken(member.ID) || !validToken(member.Token) {
-		return "", fmt.Errorf("oda üyeliği okunamadı")
+		return "", i18n.Err("room.membership_unreadable")
 	}
 	return d.base + memberPath(member.ID) + "#" + member.Token, nil
 }
@@ -88,19 +88,19 @@ func (d *Directory) call(ctx context.Context, method, path string, input, output
 	}
 	res, err := d.http.Do(req)
 	if err != nil {
-		return fmt.Errorf("oda sunucusu: %w", err)
+		return i18n.Errorf("room.server_err", err)
 	}
 	defer func() { _ = res.Body.Close() }()
 	if res.StatusCode != http.StatusOK {
-		err := roomResponseError(res, fmt.Sprintf("lobi sunucusu HTTP %d döndürdü", res.StatusCode))
+		err := roomResponseError(res, i18n.T("room.lobby_http", res.StatusCode))
 		if method == http.MethodPost && path == LobbyEndpoint && res.StatusCode == http.StatusForbidden &&
-			(res.Header.Get("X-Kaset-Creation-Key") == "required" || err.Error() == ErrCreationKeyRequired.Error()) {
+			(res.Header.Get("X-Kaset-Creation-Key") == "required" || err.Error() == "sunucu oda oluşturma anahtarı gerekli veya yanlış" || err.Error() == ErrCreationKeyRequired.Error()) {
 			return ErrCreationKeyRequired
 		}
 		return err
 	}
 	if err := json.NewDecoder(io.LimitReader(res.Body, 128<<10)).Decode(output); err != nil {
-		return fmt.Errorf("lobi yanıtı okunamadı: %w", err)
+		return i18n.Errorf("room.lobby_unreadable", err)
 	}
 	return nil
 }

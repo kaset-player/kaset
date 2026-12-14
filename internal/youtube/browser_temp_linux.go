@@ -1,16 +1,17 @@
 package youtube
 
 import (
-	"fmt"
 	"os"
 
 	"golang.org/x/sys/unix"
+
+	"github.com/kaset-player/kaset/internal/i18n"
 )
 
 func browserTempDir() (string, error) {
 	var info unix.Statfs_t
 	if err := unix.Statfs("/dev/shm", &info); err != nil || info.Type != unix.TMPFS_MAGIC {
-		return "", fmt.Errorf("tarayıcı oturumu için bellek tabanlı geçici dizin kullanılamıyor")
+		return "", i18n.Err("youtube.browser_tmpfs_unavailable")
 	}
 	return os.MkdirTemp("/dev/shm", "kaset-ytdlp-")
 }

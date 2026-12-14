@@ -6,13 +6,14 @@ import (
 	"crypto/x509"
 	"encoding/json"
 	"encoding/pem"
-	"errors"
 	"fmt"
 	"net/url"
 	"strings"
 	"time"
 
 	protocol "github.com/kaset-player/kaset-protocol"
+
+	"github.com/kaset-player/kaset/internal/i18n"
 )
 
 // DefaultManifestURL is the official published Kaset client release manifest.
@@ -38,15 +39,15 @@ func DefaultPublicKeys() []ed25519.PublicKey {
 func ParsePublicKeyPEM(data []byte) (ed25519.PublicKey, error) {
 	block, _ := pem.Decode(data)
 	if block == nil {
-		return nil, fmt.Errorf("genel anahtar PEM çözümlenemedi")
+		return nil, i18n.Err("update.pubkey_pem")
 	}
 	parsed, err := x509.ParsePKIXPublicKey(block.Bytes)
 	if err != nil {
-		return nil, fmt.Errorf("genel anahtar okunamadı: %w", err)
+		return nil, i18n.Errorf("update.pubkey_read", err)
 	}
 	pub, ok := parsed.(ed25519.PublicKey)
 	if !ok {
-		return nil, fmt.Errorf("genel anahtar Ed25519 değil")
+		return nil, i18n.Err("update.pubkey_not_ed25519")
 	}
 	return pub, nil
 }
@@ -80,11 +81,11 @@ type Artifact struct {
 
 var (
 	// ErrInvalidSignature indicates Ed25519 signature verification failed.
-	ErrInvalidSignature = errors.New("yayın imzası doğrulanamadı")
+	ErrInvalidSignature = i18n.Err("update.invalid_signature")
 	// ErrManifestExpired indicates the manifest is past its expiry time.
-	ErrManifestExpired = errors.New("yayın manifestinin süresi dolmuş")
+	ErrManifestExpired = i18n.Err("update.manifest_expired")
 	// ErrDisallowedURL indicates an artifact or redirect URL is not on an allowed HTTPS host.
-	ErrDisallowedURL = errors.New("izin verilmeyen indirme adresi")
+	ErrDisallowedURL = i18n.Err("update.disallowed_url")
 )
 
 // VerifySignature reports whether sig is a valid Ed25519 signature for data under any key in keys.
@@ -107,24 +108,24 @@ func VerifyManifest(data, sig []byte, keys []ed25519.PublicKey, now time.Time, a
 	}
 	var m Manifest
 	if err := json.Unmarshal(data, &m); err != nil {
-		return Manifest{}, fmt.Errorf("manifest JSON geçersiz: %w", err)
+		return Manifest{}, i18n.Errorf("update.manifest_json", err)
 	}
 	if m.Schema != 1 {
-		return Manifest{}, fmt.Errorf("desteklenmeyen manifest şeması: %d", m.Schema)
+		return Manifest{}, i18n.Errorf("update.manifest_schema", m.Schema)
 	}
 	if _, err := protocol.ParseVersion(m.Version); err != nil {
-		return Manifest{}, fmt.Errorf("manifest sürümü geçersiz: %w", err)
+		return Manifest{}, i18n.Errorf("update.manifest_version", err)
 	}
 	switch m.Severity {
 	case "info", "recommended", "critical":
 	default:
-		return Manifest{}, fmt.Errorf("geçersiz manifest önemi: %q", m.Severity)
+		return Manifest{}, i18n.Errorf("update.manifest_severity", m.Severity)
 	}
 	if m.PublishedAt.IsZero() || m.ExpiresAt.IsZero() || !m.ExpiresAt.After(m.PublishedAt) {
-		return Manifest{}, fmt.Errorf("manifest tarihleri geçersiz")
+		return Manifest{}, i18n.Err("update.manifest_dates")
 	}
 	if m.PublishedAt.After(now.Add(24 * time.Hour)) {
-		return Manifest{}, fmt.Errorf("manifest yayın tarihi gelecekte")
+		return Manifest{}, i18n.Err("update.manifest_future")
 	}
 	if !now.Before(m.ExpiresAt) {
 		return Manifest{}, ErrManifestExpired
@@ -134,7 +135,7 @@ func VerifyManifest(data, sig []byte, keys []ed25519.PublicKey, now time.Time, a
 			return Manifest{}, fmt.Errorf("%s: %w", platform, ErrDisallowedURL)
 		}
 		if len(art.SHA256) != 64 || art.Size <= 0 || art.Size > 128<<20 {
-			return Manifest{}, fmt.Errorf("%s: geçersiz paket özeti veya boyutu", platform)
+			return Manifest{}, i18n.Errorf("update.manifest_artifact_invalid", platform)
 		}
 	}
 	return m, nil

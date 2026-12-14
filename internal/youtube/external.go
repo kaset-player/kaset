@@ -3,8 +3,9 @@ package youtube
 import (
 	"context"
 	"encoding/json"
-	"fmt"
 	"net/url"
+
+	"github.com/kaset-player/kaset/internal/i18n"
 )
 
 type externalProbe struct {
@@ -23,32 +24,32 @@ type externalProbe struct {
 func (c *Client) SimulateExternal(ctx context.Context, rawURL string) (string, error) {
 	data, err := c.runner.Run(ctx, "--ignore-config", "--no-playlist", "--simulate", "--skip-download", "-J", "--", rawURL)
 	if err != nil {
-		return "", fmt.Errorf("harici medya açılamadı: %w", err)
+		return "", i18n.Errorf("youtube.external_open", err)
 	}
 	var info externalProbe
 	if err := json.Unmarshal(data, &info); err != nil {
-		return "", fmt.Errorf("harici medya bilgisi okunamadı: %w", err)
+		return "", i18n.Errorf("youtube.external_info", err)
 	}
 	if len(info.Entries) > 0 && info.URL == "" && len(info.Formats) == 0 {
-		return "", fmt.Errorf("harici bağlantıda tek bir medya adresi belirt")
+		return "", i18n.Err("youtube.external_single")
 	}
 	finalURL := rawURL
 	if info.WebpageURL != "" {
 		if !isHTTPURL(info.WebpageURL) {
-			return "", fmt.Errorf("harici medya HTTP veya HTTPS dışında bir adrese yönlendi")
+			return "", i18n.Err("youtube.external_redirect_scheme")
 		}
 		finalURL = info.WebpageURL
 	}
 	if info.URL != "" && !isHTTPURL(info.URL) {
-		return "", fmt.Errorf("harici medya güvenli olmayan bir akış şeması döndürdü")
+		return "", i18n.Err("youtube.external_unsafe_scheme")
 	}
 	for _, f := range info.Formats {
 		if f.URL != "" && !isHTTPURL(f.URL) {
-			return "", fmt.Errorf("harici medya güvenli olmayan bir akış şeması döndürdü")
+			return "", i18n.Err("youtube.external_unsafe_scheme")
 		}
 	}
 	if info.URL == "" && len(info.Formats) == 0 {
-		return "", fmt.Errorf("harici bağlantıda oynatılabilir medya bulunamadı")
+		return "", i18n.Err("youtube.external_no_media")
 	}
 	return finalURL, nil
 }

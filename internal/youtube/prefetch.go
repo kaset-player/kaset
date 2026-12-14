@@ -3,12 +3,13 @@ package youtube
 import (
 	"context"
 	"errors"
-	"fmt"
 	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"time"
+
+	"github.com/kaset-player/kaset/internal/i18n"
 )
 
 const maxPrefetchBytes = 32 << 20
@@ -16,7 +17,7 @@ const maxPrefetchBytes = 32 << 20
 // PrefetchAudio writes one bounded, audio-only stream directly to disk.
 func PrefetchAudio(ctx context.Context, id, destination string) error {
 	if !videoID.MatchString(id) {
-		return fmt.Errorf("ön yükleme video kimliği geçersiz")
+		return i18n.Err("youtube.prefetch_invalid_id")
 	}
 	ctx, cancel := context.WithTimeout(ctx, 45*time.Second)
 	defer cancel()
@@ -47,7 +48,7 @@ func PrefetchAudio(ctx context.Context, id, destination string) error {
 	waitErr := cmd.Wait()
 	closeErr := file.Close()
 	if written > maxPrefetchBytes {
-		return fmt.Errorf("ses önbellek sınırını aşıyor")
+		return i18n.Err("youtube.prefetch_size_limit")
 	}
 	if copyErr != nil && !errors.Is(copyErr, io.EOF) {
 		return copyErr
@@ -56,7 +57,7 @@ func PrefetchAudio(ctx context.Context, id, destination string) error {
 		return err
 	}
 	if written == 0 {
-		return fmt.Errorf("ön yüklenecek ses alınamadı")
+		return i18n.Err("youtube.prefetch_failed")
 	}
 	return os.Rename(file.Name(), destination)
 }

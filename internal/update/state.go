@@ -3,13 +3,14 @@ package update
 import (
 	"encoding/json"
 	"errors"
-	"fmt"
 	"io"
 	"os"
 	"path/filepath"
 	"time"
 
 	protocol "github.com/kaset-player/kaset-protocol"
+
+	"github.com/kaset-player/kaset/internal/i18n"
 )
 
 // DefaultCheckInterval is the minimum interval between automatic background checks.
@@ -30,12 +31,12 @@ func LoadState(path string) (CheckState, error) {
 		return CheckState{}, nil
 	}
 	if err != nil {
-		return CheckState{}, fmt.Errorf("güncelleme durumu okunamadı: %w", err)
+		return CheckState{}, i18n.Errorf("update.state_read", err)
 	}
 	defer func() { _ = f.Close() }()
 	var st CheckState
 	if err := json.NewDecoder(io.LimitReader(f, 256<<10)).Decode(&st); err != nil {
-		return CheckState{}, fmt.Errorf("güncelleme durumu çözümlenemedi: %w", err)
+		return CheckState{}, i18n.Errorf("update.state_parse", err)
 	}
 	return st, nil
 }
@@ -43,7 +44,7 @@ func LoadState(path string) (CheckState, error) {
 // SaveState writes update state atomically to path.
 func SaveState(path string, st CheckState) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
-		return fmt.Errorf("güncelleme dizini: %w", err)
+		return i18n.Errorf("update.state_dir", err)
 	}
 	tmp, err := os.CreateTemp(filepath.Dir(path), ".update-state-*")
 	if err != nil {
@@ -57,7 +58,7 @@ func SaveState(path string, st CheckState) error {
 		err = closeErr
 	}
 	if err != nil {
-		return fmt.Errorf("güncelleme durumu yazılamadı: %w", err)
+		return i18n.Errorf("update.state_write", err)
 	}
 	return os.Rename(tmp.Name(), path)
 }

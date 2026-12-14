@@ -1,10 +1,11 @@
 package config
 
 import (
-	"fmt"
 	"os"
 
 	"golang.org/x/sys/windows"
+
+	"github.com/kaset-player/kaset/internal/i18n"
 )
 
 func openClientID(path string) (*os.File, error) {
@@ -19,7 +20,7 @@ func openClientID(path string) (*os.File, error) {
 	var info windows.ByHandleFileInformation
 	if err := windows.GetFileInformationByHandle(handle, &info); err != nil || info.FileAttributes&windows.FILE_ATTRIBUTE_REPARSE_POINT != 0 {
 		_ = windows.CloseHandle(handle)
-		return nil, fmt.Errorf("istemci kimliği dosyası geçersiz")
+		return nil, i18n.Err("config.client_id_file_invalid")
 	}
 	return os.NewFile(uintptr(handle), path), nil
 }

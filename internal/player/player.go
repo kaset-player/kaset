@@ -4,8 +4,9 @@ package player
 import (
 	"context"
 	"encoding/json"
-	"fmt"
 	"time"
+
+	"github.com/kaset-player/kaset/internal/i18n"
 )
 
 // Conn sends a command and returns its response data.
@@ -52,7 +53,7 @@ func (p *Player) secondsProperty(ctx context.Context, name string) (float64, err
 	}
 	var seconds float64
 	if err := json.Unmarshal(data, &seconds); err != nil {
-		return 0, fmt.Errorf("oynatma konumu okunamadı: %w", err)
+		return 0, i18n.Errorf("player.position_read", err)
 	}
 	return seconds, nil
 }

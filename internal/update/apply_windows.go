@@ -5,10 +5,11 @@ package update
 import (
 	"context"
 	"errors"
-	"fmt"
 	"io"
 	"os"
 	"path/filepath"
+
+	"github.com/kaset-player/kaset/internal/i18n"
 )
 
 // CleanupOldBinary removes the previous .old executable left behind by a Windows self-update.
@@ -30,7 +31,7 @@ func ApplyBinary(ctx context.Context, targetPath, newBinaryPath string) error {
 		if errors.Is(err, os.ErrPermission) {
 			return ErrPermission
 		}
-		return fmt.Errorf("hedef dizine yazılamadı: %w", err)
+		return i18n.Errorf("update.target_dir_write", err)
 	}
 	stagedPath := staged.Name()
 	defer func() { _ = os.Remove(stagedPath) }()
@@ -44,7 +45,7 @@ func ApplyBinary(ctx context.Context, targetPath, newBinaryPath string) error {
 	_ = src.Close()
 	closeErr := staged.Close()
 	if copyErr != nil || closeErr != nil {
-		return fmt.Errorf("yeni ikili kopyalanamadı")
+		return i18n.Err("update.binary_copy")
 	}
 
 	oldPath := targetPath + ".old"
@@ -53,16 +54,16 @@ func ApplyBinary(ctx context.Context, targetPath, newBinaryPath string) error {
 		if errors.Is(err, os.ErrPermission) {
 			return ErrPermission
 		}
-		return fmt.Errorf("mevcut ikili taşınamadı: %w", err)
+		return i18n.Errorf("update.binary_move_old", err)
 	}
 	if err := os.Rename(stagedPath, targetPath); err != nil {
 		_ = os.Rename(oldPath, targetPath)
-		return fmt.Errorf("yeni ikili yerleştirilemedi: %w", err)
+		return i18n.Errorf("update.binary_place_new", err)
 	}
 	if err := VerifyExecutable(ctx, targetPath); err != nil {
 		_ = os.Remove(targetPath)
 		_ = os.Rename(oldPath, targetPath)
-		return fmt.Errorf("güncelleme sonrası doğrulama başarısız, geri alındı: %w", err)
+		return i18n.Errorf("update.post_verify_rollback", err)
 	}
 	return nil
 }

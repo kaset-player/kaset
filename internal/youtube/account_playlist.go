@@ -3,11 +3,12 @@ package youtube
 import (
 	"context"
 	"encoding/json"
-	"errors"
+
+	"github.com/kaset-player/kaset/internal/i18n"
 )
 
 // ErrAccountPlaylists indicates that the configured browser session could not load playlists.
-var ErrAccountPlaylists = errors.New("YouTube listeleri açılamadı. Tarayıcı oturumunu kontrol edip yeniden dene")
+var ErrAccountPlaylists = i18n.Err("youtube.account_playlists_err")
 
 // AccountPlaylist identifies a playlist available through the configured YouTube session.
 type AccountPlaylist struct {
@@ -31,7 +32,7 @@ func (c *Client) AccountPlaylists(ctx context.Context, browser string) ([]Accoun
 	if json.Unmarshal(data, &response) != nil || response.Entries == nil {
 		return nil, ErrAccountPlaylists
 	}
-	lists := []AccountPlaylist{{ID: "LL", Title: "Beğenilenler"}, {ID: "WL", Title: "Daha Sonra İzle"}}
+	lists := []AccountPlaylist{{ID: "LL", Title: i18n.T("youtube.liked_videos")}, {ID: "WL", Title: i18n.T("youtube.watch_later")}}
 	seen := map[string]bool{"LL": true, "WL": true}
 	for _, entry := range *response.Entries {
 		id, err := PlaylistID(entry.URL)

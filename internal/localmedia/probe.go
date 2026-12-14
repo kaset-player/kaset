@@ -15,13 +15,15 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+
+	"github.com/kaset-player/kaset/internal/i18n"
 )
 
 // ErrUnsupportedFormat indicates a file extension outside the audio whitelist.
-var ErrUnsupportedFormat = errors.New("desteklenmeyen ses biçimi")
+var ErrUnsupportedFormat = i18n.Err("localmedia.unsupported_format")
 
 // ErrNoAudioStream indicates ffprobe found no audio stream in the file.
-var ErrNoAudioStream = errors.New("dosyada ses akışı bulunamadı")
+var ErrNoAudioStream = i18n.Err("localmedia.no_audio_stream")
 
 // Runner executes external media tools (ffprobe, ffmpeg).
 type Runner interface {
@@ -185,7 +187,7 @@ func FindCover(ctx context.Context, runner Runner, audioPath, cacheDir, trackID 
 func ComputeSHA256(ctx context.Context, path string) (string, error) {
 	f, err := os.Open(path)
 	if err != nil {
-		return "", fmt.Errorf("dosya açılamadı: %w", err)
+		return "", i18n.Errorf("localmedia.file_open", err)
 	}
 	defer func() { _ = f.Close() }()
 	h := sha256.New()
@@ -202,7 +204,7 @@ func ComputeSHA256(ctx context.Context, path string) (string, error) {
 			break
 		}
 		if readErr != nil {
-			return "", fmt.Errorf("dosya okunamadı: %w", readErr)
+			return "", i18n.Errorf("localmedia.file_read", readErr)
 		}
 	}
 	return hex.EncodeToString(h.Sum(nil)), nil

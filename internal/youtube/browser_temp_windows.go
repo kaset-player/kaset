@@ -1,7 +1,7 @@
 package youtube
 
-import "errors"
+import "github.com/kaset-player/kaset/internal/i18n"
 
 func browserTempDir() (string, error) {
-	return "", errors.New("Windows önizlemesinde tarayıcı oturumu desteklenmiyor")
+	return "", i18n.Err("youtube.browser_windows_unsupported")
 }

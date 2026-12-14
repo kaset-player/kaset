@@ -6,6 +6,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"strings"
+
+	"github.com/kaset-player/kaset/internal/i18n"
 )
 
 // Runner executes yt-dlp with the supplied arguments.
@@ -50,18 +52,18 @@ type entry struct {
 func (c *Client) Search(ctx context.Context, query string, limit int) ([]Result, error) {
 	query = strings.TrimSpace(query)
 	if query == "" || limit < 1 {
-		return nil, fmt.Errorf("arama sorgusu boş olamaz ve sonuç sınırı pozitif olmalı")
+		return nil, i18n.Err("youtube.search_invalid")
 	}
 	data, err := c.runner.Run(ctx, "--ignore-config", "-J", "--flat-playlist", "--", fmt.Sprintf("ytsearch%d:%s", limit, query))
 	if err != nil {
-		return nil, fmt.Errorf("YouTube araması: %w", err)
+		return nil, i18n.Errorf("youtube.search_failed", err)
 	}
 
 	var response struct {
 		Entries []*entry `json:"entries"`
 	}
 	if err := json.Unmarshal(data, &response); err != nil {
-		return nil, fmt.Errorf("YouTube arama çıktısı okunamadı: %w", err)
+		return nil, i18n.Errorf("youtube.search_parse", err)
 	}
 
 	results := make([]Result, 0, len(response.Entries))

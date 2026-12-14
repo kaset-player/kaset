@@ -4,13 +4,14 @@ import (
 	"crypto/hmac"
 	"crypto/sha256"
 	"errors"
-	"fmt"
 	"io"
 	"os"
 	"path/filepath"
 	"strings"
 
 	"github.com/google/uuid"
+
+	"github.com/kaset-player/kaset/internal/i18n"
 )
 
 // RoomIdentity pins the local seed and its path for one room session.
@@ -49,7 +50,7 @@ func (i RoomIdentity) ForOrigin(origin string) string {
 func (i RoomIdentity) Verify() error {
 	current, err := readClientID(i.path)
 	if err != nil || current != i.seed {
-		return fmt.Errorf("istemci kimliği değişti veya okunamıyor; oda oturumu kapatıldı")
+		return i18n.Err("config.client_id_changed")
 	}
 	return nil
 }
@@ -61,15 +62,15 @@ func loadClientID(path string) (uuid.UUID, error) {
 	}
 	dir := filepath.Dir(path)
 	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return uuid.Nil, fmt.Errorf("istemci kimliği dizini: %w", err)
+		return uuid.Nil, i18n.Errorf("config.client_id_dir", err)
 	}
 	id, err = uuid.NewRandom()
 	if err != nil {
-		return uuid.Nil, fmt.Errorf("istemci kimliği üretilemedi: %w", err)
+		return uuid.Nil, i18n.Errorf("config.client_id_generate", err)
 	}
 	temp, err := os.CreateTemp(dir, ".client-id-*")
 	if err != nil {
-		return uuid.Nil, fmt.Errorf("istemci kimliği dosyası: %w", err)
+		return uuid.Nil, i18n.Errorf("config.client_id_file", err)
 	}
 	defer func() { _ = os.Remove(temp.Name()) }()
 	_, err = io.WriteString(temp, id.String()+"\n")
@@ -77,12 +78,12 @@ func loadClientID(path string) (uuid.UUID, error) {
 		err = closeErr
 	}
 	if err != nil {
-		return uuid.Nil, fmt.Errorf("istemci kimliği yazılamadı: %w", err)
+		return uuid.Nil, i18n.Errorf("config.client_id_write", err)
 	}
 	if err := os.Link(temp.Name(), path); errors.Is(err, os.ErrExist) {
 		return readClientID(path)
 	} else if err != nil {
-		return uuid.Nil, fmt.Errorf("istemci kimliği kaydedilemedi: %w", err)
+		return uuid.Nil, i18n.Errorf("config.client_id_save", err)
 	}
 	return id, nil
 }
@@ -90,20 +91,20 @@ func loadClientID(path string) (uuid.UUID, error) {
 func readClientID(path string) (uuid.UUID, error) {
 	file, err := openClientID(path)
 	if err != nil {
-		return uuid.Nil, fmt.Errorf("istemci kimliği okunamadı: %w", err)
+		return uuid.Nil, i18n.Errorf("config.client_id_read", err)
 	}
 	defer func() { _ = file.Close() }()
 	info, err := file.Stat()
 	if err != nil || !info.Mode().IsRegular() || info.Size() > 128 {
-		return uuid.Nil, fmt.Errorf("kayıtlı istemci kimliği dosyası geçersiz")
+		return uuid.Nil, i18n.Err("config.client_id_file_invalid")
 	}
 	data, err := io.ReadAll(io.LimitReader(file, 128))
 	if err != nil {
-		return uuid.Nil, fmt.Errorf("istemci kimliği okunamadı: %w", err)
+		return uuid.Nil, i18n.Errorf("config.client_id_read", err)
 	}
 	id, err := uuid.Parse(strings.TrimSpace(string(data)))
 	if err != nil || id == uuid.Nil {
-		return uuid.Nil, fmt.Errorf("kayıtlı istemci kimliği geçersiz")
+		return uuid.Nil, i18n.Err("config.client_id_invalid")
 	}
 	return id, nil
 }

@@ -3,10 +3,11 @@ package youtube
 import (
 	"context"
 	"encoding/json"
-	"fmt"
 	"net/url"
 	"regexp"
 	"strings"
+
+	"github.com/kaset-player/kaset/internal/i18n"
 )
 
 var videoID = regexp.MustCompile("^[A-Za-z0-9_-]{11}$")
@@ -31,7 +32,7 @@ func VideoID(input string) (string, error) {
 			return id, nil
 		}
 	}
-	return "", fmt.Errorf("geçerli bir YouTube video bağlantısı veya kimliği belirtin")
+	return "", i18n.Err("youtube.video_invalid")
 }
 
 // WatchURL builds the canonical URL for a validated video ID.
@@ -41,14 +42,14 @@ func WatchURL(id string) string { return "https://www.youtube.com/watch?v=" + id
 func (c *Client) Metadata(ctx context.Context, id string) (Result, error) {
 	data, err := c.runner.Run(ctx, "--ignore-config", "--no-playlist", "--skip-download", "-J", "--", WatchURL(id))
 	if err != nil {
-		return Result{}, fmt.Errorf("video bilgileri: %w", err)
+		return Result{}, i18n.Errorf("youtube.video_meta_failed", err)
 	}
 	var item entry
 	if err := json.Unmarshal(data, &item); err != nil {
-		return Result{}, fmt.Errorf("video bilgileri okunamadı: %w", err)
+		return Result{}, i18n.Errorf("youtube.video_info", err)
 	}
 	if item.ID != id || item.Title == "" {
-		return Result{}, fmt.Errorf("video bilgileri eksik: %s", id)
+		return Result{}, i18n.Errorf("youtube.video_meta_missing", id)
 	}
 	return item.result(), nil
 }

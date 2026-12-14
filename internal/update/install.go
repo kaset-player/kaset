@@ -8,7 +8,6 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
-	"fmt"
 	"io"
 	"net/http"
 	"os"
@@ -17,6 +16,8 @@ import (
 	"runtime"
 	"strings"
 	"time"
+
+	"github.com/kaset-player/kaset/internal/i18n"
 )
 
 // InstallKind identifies how the running Kaset binary was installed.
@@ -31,7 +32,7 @@ const (
 )
 
 // ErrPermission indicates elevated privileges are required to replace the binary.
-var ErrPermission = errors.New("hedef ikiliye yazma izni yok")
+var ErrPermission = i18n.Err("update.permission_denied")
 
 // DetectInstallKind classifies the running executable's installation mode.
 func DetectInstallKind(exePath, ver string) InstallKind {
@@ -51,7 +52,7 @@ func DetectInstallKind(exePath, ver string) InstallKind {
 	return InstallPortableUser
 }
 
-// InstallHint returns a Turkish update instruction tailored to kind.
+// InstallHint returns a localized update instruction tailored to kind.
 func InstallHint(kind InstallKind) string {
 	switch kind {
 	case InstallPortableSystem:
@@ -59,11 +60,11 @@ func InstallHint(kind InstallKind) string {
 	case InstallPortableUser:
 		return "kaset update"
 	case InstallWindowsUser:
-		return "kaset update (veya yeni Kaset-Setup kurucusu)"
+		return i18n.T("update.hint_windows")
 	case InstallArchPacman:
-		return "Arch paketi pacman ile yönetilir; yeni PKGBUILD veya taşınabilir arşiv ile güncelle"
+		return i18n.T("update.hint_arch")
 	default:
-		return "kaynak sürüm (dev); git pull && make build ile güncelle"
+		return i18n.T("update.hint_dev")
 	}
 }
 
@@ -78,7 +79,7 @@ func DownloadAndVerify(ctx context.Context, art Artifact, keys []ed25519.PublicK
 		return "", ErrDisallowedURL
 	}
 	if art.Size <= 0 || art.Size > 128<<20 || len(art.SHA256) != 64 {
-		return "", fmt.Errorf("geçersiz paket bilgisi")
+		return "", i18n.Err("update.pkg_invalid")
 	}
 	if client == nil {
 		client = (&Checker{AllowLocalHTTP: allowLocal}).httpClient(true)
@@ -90,26 +91,26 @@ func DownloadAndVerify(ctx context.Context, art Artifact, keys []ed25519.PublicK
 	}
 	res, err := client.Do(req)
 	if err != nil {
-		return "", fmt.Errorf("paket indirilemedi: %w", err)
+		return "", i18n.Errorf("update.pkg_download", err)
 	}
 	defer func() { _ = res.Body.Close() }()
 	if res.StatusCode != http.StatusOK {
-		return "", fmt.Errorf("paket indirme HTTP %d döndürdü", res.StatusCode)
+		return "", i18n.Errorf("update.pkg_http", res.StatusCode)
 	}
 	data, err := io.ReadAll(io.LimitReader(res.Body, art.Size+1))
 	if err != nil {
-		return "", fmt.Errorf("paket okunamadı: %w", err)
+		return "", i18n.Errorf("update.pkg_read", err)
 	}
 	if int64(len(data)) != art.Size {
-		return "", fmt.Errorf("paket boyutu eşleşmiyor (%d != %d)", len(data), art.Size)
+		return "", i18n.Errorf("update.pkg_size_mismatch", len(data), art.Size)
 	}
 	sum := sha256.Sum256(data)
 	if !strings.EqualFold(hex.EncodeToString(sum[:]), art.SHA256) {
-		return "", fmt.Errorf("paket SHA-256 özeti eşleşmiyor")
+		return "", i18n.Err("update.pkg_sha_mismatch")
 	}
 	sigData, err := fetchBytes(ctx, client, art.URL+".sig", 4096)
 	if err != nil {
-		return "", fmt.Errorf("paket imzası alınamadı: %w", err)
+		return "", i18n.Errorf("update.pkg_sig", err)
 	}
 	if !VerifySignature(data, sigData, keys) {
 		return "", ErrInvalidSignature
@@ -133,7 +134,7 @@ func ExtractBinaryFromTarGz(archivePath, destPath string) error {
 	defer func() { _ = f.Close() }()
 	gz, err := gzip.NewReader(f)
 	if err != nil {
-		return fmt.Errorf("arşiv açılamadı: %w", err)
+		return i18n.Errorf("update.archive_open", err)
 	}
 	defer func() { _ = gz.Close() }()
 	tr := tar.NewReader(gz)
@@ -143,12 +144,12 @@ func ExtractBinaryFromTarGz(archivePath, destPath string) error {
 			break
 		}
 		if err != nil {
-			return fmt.Errorf("tar okuma hatası: %w", err)
+			return i18n.Errorf("update.tar_read", err)
 		}
 		clean := filepath.Clean(hdr.Name)
 		if hdr.Typeflag == tar.TypeReg && (clean == "bin/kaset" || clean == "kaset") {
 			if hdr.Size <= 0 || hdr.Size > 128<<20 {
-				return fmt.Errorf("ikili boyutu geçersiz")
+				return i18n.Err("update.binary_size_invalid")
 			}
 			out, err := os.OpenFile(destPath, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o755)
 			if err != nil {
@@ -162,7 +163,7 @@ func ExtractBinaryFromTarGz(archivePath, destPath string) error {
 			return closeErr
 		}
 	}
-	return fmt.Errorf("arşivde bin/kaset bulunamadı")
+	return i18n.Err("update.binary_not_found")
 }
 
 // VerifyExecutable runs the candidate binary with --version to confirm it launches cleanly.
@@ -171,7 +172,7 @@ func VerifyExecutable(ctx context.Context, binPath string) error {
 	defer cancel()
 	out, err := exec.CommandContext(checkCtx, binPath, "--version").CombinedOutput()
 	if err != nil {
-		return fmt.Errorf("yeni ikili doğrulanamadı: %w (%s)", err, strings.TrimSpace(string(out)))
+		return i18n.Errorf("update.binary_verify", err, strings.TrimSpace(string(out)))
 	}
 	return nil
 }

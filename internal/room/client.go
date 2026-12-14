@@ -17,6 +17,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/kaset-player/kaset/internal/i18n"
 	"github.com/kaset-player/kaset/internal/version"
 )
 
@@ -30,12 +31,12 @@ type Client struct {
 func Join(invite string) (*Client, error) {
 	u, err := url.Parse(invite)
 	if err != nil || !protocol.ValidOrigin(u) || u.Path != Endpoint && !validMemberPath(u.Path) {
-		return nil, fmt.Errorf("geçersiz oda davet bağlantısı")
+		return nil, i18n.Err("room.invalid_invite")
 	}
 	token := u.Fragment
 	credential, err := base64.RawURLEncoding.DecodeString(token)
 	if err != nil || len(credential) != 32 {
-		return nil, fmt.Errorf("geçersiz oda davet anahtarı")
+		return nil, i18n.Err("room.invalid_key")
 	}
 	u.Fragment, u.RawFragment = "", ""
 	return &Client{endpoint: u.String(), token: token, http: &http.Client{
@@ -85,7 +86,7 @@ func (c *Client) request(ctx context.Context, method string, body io.Reader) (St
 	}
 	res, err := c.http.Do(req)
 	if err != nil {
-		return State{}, fmt.Errorf("oda sunucusu: %w", err)
+		return State{}, i18n.Errorf("room.server_err", err)
 	}
 	defer func() { _ = res.Body.Close() }()
 	switch res.StatusCode {
@@ -94,30 +95,30 @@ func (c *Client) request(ctx context.Context, method string, body io.Reader) (St
 		if err == nil && validMemberPath(endpoint.Path) {
 			return State{}, ErrUnauthorized
 		}
-		return State{}, roomResponseError(res, "oda bulunamadı")
+		return State{}, roomResponseError(res, i18n.T("room.not_found"))
 	case http.StatusUnauthorized:
 		return State{}, ErrUnauthorized
 	case http.StatusForbidden:
-		return State{}, roomResponseError(res, "bu işlem için oda yetkisi gerekiyor")
+		return State{}, roomResponseError(res, i18n.T("room.permission_required"))
 	case http.StatusOK:
 	default:
-		return State{}, roomResponseError(res, fmt.Sprintf("oda sunucusu HTTP %d döndürdü", res.StatusCode))
+		return State{}, roomResponseError(res, i18n.T("room.server_http", res.StatusCode))
 	}
 	var state State
 	err = json.NewDecoder(io.LimitReader(res.Body, 1024<<10)).Decode(&state)
 	activeValid := state.Video == "" || validTrackMedia(Track{Video: state.Video, Source: state.Source, Local: state.Local})
 	if err != nil || !activeValid || (state.Video == "" && (state.Source != "" || state.Local != nil)) || state.Position < 0 || math.IsInf(state.Position, 0) || state.StartsIn < 0 || state.StartsIn > 10 || state.Revision == 0 {
-		return State{}, fmt.Errorf("oda durumu okunamadı")
+		return State{}, i18n.Err("room.state_unreadable")
 	}
 	if state.Gate != nil {
 		if state.Gate.Ready < 0 || state.Gate.Total < 0 || state.Gate.Ready > state.Gate.Total ||
 			state.Gate.ExpiresIn < 0 || math.IsNaN(state.Gate.ExpiresIn) || math.IsInf(state.Gate.ExpiresIn, 0) {
-			return State{}, fmt.Errorf("oda durumu okunamadı")
+			return State{}, i18n.Err("room.state_unreadable")
 		}
 	}
 	for _, track := range state.Queue {
 		if (track.Source != "" || track.Local != nil) && !validTrackMedia(track) {
-			return State{}, fmt.Errorf("oda durumu okunamadı")
+			return State{}, i18n.Err("room.state_unreadable")
 		}
 	}
 	if state.ChatVersion != chatVersion {
@@ -180,7 +181,7 @@ func (c *Client) Leave(ctx context.Context) error {
 	}
 	defer func() { _ = res.Body.Close() }()
 	if res.StatusCode != http.StatusNoContent && res.StatusCode != http.StatusUnauthorized {
-		return roomResponseError(res, "odadan ayrılma sunucuya bildirilemedi")
+		return roomResponseError(res, i18n.T("room.leave_failed"))
 	}
 	return nil
 }

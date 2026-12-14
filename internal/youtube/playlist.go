@@ -3,10 +3,11 @@ package youtube
 import (
 	"context"
 	"encoding/json"
-	"fmt"
 	"net/url"
 	"regexp"
 	"strings"
+
+	"github.com/kaset-player/kaset/internal/i18n"
 )
 
 var listID = regexp.MustCompile("^[A-Za-z0-9_-]{2,100}$")
@@ -29,17 +30,17 @@ func PlaylistID(input string) (string, error) {
 			}
 		}
 	}
-	return "", fmt.Errorf("geçerli bir YouTube playlist bağlantısı belirtin")
+	return "", i18n.Err("youtube.playlist_invalid_url")
 }
 
 // Playlist retrieves a flat list for a validated playlist ID.
 func (c *Client) Playlist(ctx context.Context, id string) (Playlist, error) {
 	if !listID.MatchString(id) {
-		return Playlist{}, fmt.Errorf("geçersiz YouTube playlist kimliği")
+		return Playlist{}, i18n.Err("youtube.playlist_invalid_id")
 	}
 	data, err := c.runner.Run(ctx, "--ignore-config", "--flat-playlist", "-J", "--", "https://www.youtube.com/playlist?list="+id)
 	if err != nil {
-		return Playlist{}, fmt.Errorf("YouTube playlist: %w", err)
+		return Playlist{}, i18n.Errorf("youtube.playlist_failed", err)
 	}
 	return parsePlaylist(id, data)
 }
@@ -54,10 +55,10 @@ func parsePlaylistLimit(id string, data []byte, limit int) (Playlist, error) {
 		Entries []*entry
 	}
 	if err := json.Unmarshal(data, &response); err != nil {
-		return Playlist{}, fmt.Errorf("playlist bilgileri okunamadı: %w", err)
+		return Playlist{}, i18n.Errorf("youtube.playlist_info", err)
 	}
 	if response.Entries == nil {
-		return Playlist{}, fmt.Errorf("YouTube yanıtında playlist şarkıları yok")
+		return Playlist{}, i18n.Err("youtube.playlist_no_tracks")
 	}
 	if limit > 0 && len(response.Entries) > limit {
 		return Playlist{}, ErrPlaylistTooLarge

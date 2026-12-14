@@ -185,3 +185,15 @@ func Keys(lang string) []string {
 	sort.Strings(keys)
 	return keys
 }
+
+type localizedError string
+
+func (e localizedError) Error() string { return T(string(e)) }
+
+// Err returns a sentinel error whose message is resolved dynamically via T(key).
+func Err(key string) error { return localizedError(key) }
+
+// Errorf formats a localized error with fmt.Errorf so %w wrapping is preserved.
+func Errorf(key string, args ...any) error {
+	return fmt.Errorf(T(key), args...)
+}

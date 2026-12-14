@@ -5,7 +5,6 @@ import (
 	"context"
 	"database/sql"
 	"embed"
-	"errors"
 	"fmt"
 	"net/url"
 	"os"
@@ -14,10 +13,12 @@ import (
 	"strings"
 
 	_ "modernc.org/sqlite"
+
+	"github.com/kaset-player/kaset/internal/i18n"
 )
 
 // ErrNotFound indicates an absent track or playlist.
-var ErrNotFound = errors.New("bulunamadı")
+var ErrNotFound = i18n.Err("library.not_found")
 
 //go:embed migrations/*.sql
 var migrations embed.FS
@@ -32,19 +33,19 @@ func Open(ctx context.Context, path string) (*Store, error) {
 		uri = url.URL{Scheme: "file", Opaque: ":memory:"}
 	} else {
 		if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
-			return nil, fmt.Errorf("kütüphane dizini: %w", err)
+			return nil, i18n.Errorf("library.dir_failed", err)
 		}
 		uri = databaseFileURI(filepath.ToSlash(path))
 	}
 	uri.RawQuery = "_pragma=foreign_keys(1)&_pragma=busy_timeout(5000)&_txlock=immediate"
 	db, err := sql.Open("sqlite", uri.String())
 	if err != nil {
-		return nil, fmt.Errorf("kütüphane: %w", err)
+		return nil, i18n.Errorf("library.open_failed", err)
 	}
 	db.SetMaxOpenConns(1)
 	if err := migrate(ctx, db); err != nil {
 		_ = db.Close()
-		return nil, fmt.Errorf("kütüphane migration: %w", err)
+		return nil, i18n.Errorf("library.migration_failed", err)
 	}
 	return &Store{db}, nil
 }

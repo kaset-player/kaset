@@ -2,9 +2,10 @@ package room
 
 import (
 	"context"
-	"fmt"
 	"net"
 	"net/url"
+
+	"github.com/kaset-player/kaset/internal/i18n"
 )
 
 // ValidateExternalHost verifies that an external URL resolves only to public IP addresses.
@@ -18,15 +19,15 @@ func validateExternalHostWith(ctx context.Context, input string, lookup func(con
 	}
 	u, err := url.Parse(input)
 	if err != nil {
-		return fmt.Errorf("harici bağlantı geçersiz")
+		return i18n.Err("room.external_invalid")
 	}
 	addrs, err := lookup(ctx, u.Hostname())
 	if err != nil || len(addrs) == 0 {
-		return fmt.Errorf("harici bağlantının adresi çözümlenemedi")
+		return i18n.Err("room.external_dns")
 	}
 	for _, addr := range addrs {
 		if !isPublicIP(addr.IP) {
-			return fmt.Errorf("harici bağlantı yerel veya özel bir ağ adresine çözümlenemez")
+			return i18n.Err("room.external_private_ip")
 		}
 	}
 	return nil

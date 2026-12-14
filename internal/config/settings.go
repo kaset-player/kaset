@@ -2,7 +2,6 @@ package config
 
 import (
 	"errors"
-	"fmt"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -30,7 +29,7 @@ type Paths struct {
 func ResolvePaths() (Paths, error) {
 	home, err := os.UserHomeDir()
 	if err != nil {
-		return Paths{}, fmt.Errorf("ev dizini bulunamadı: %w", err)
+		return Paths{}, i18n.Errorf("config.home_dir_not_found", err)
 	}
 	return Paths{
 		Config:  filepath.Join(xdgBase("XDG_CONFIG_HOME", home, ".config"), "kaset", "config.toml"),
@@ -106,13 +105,13 @@ func Load(path string) (Settings, error) {
 	settings.UI.Language = "auto"
 	settings.LocalMedia.ShareHash = true
 	if _, err := toml.DecodeFile(path, &settings); err != nil && !errors.Is(err, os.ErrNotExist) {
-		return Settings{}, fmt.Errorf("yapılandırma okunamadı %q: %w", path, err)
+		return Settings{}, i18n.Errorf("config.read_failed", path, err)
 	}
 	if settings.SearchLimit < 1 {
-		return Settings{}, fmt.Errorf("yapılandırmada search_limit pozitif olmalı: %q", path)
+		return Settings{}, i18n.Errorf("config.search_limit_positive", path)
 	}
 	if !AudioFormat(settings.AudioFormat) {
-		return Settings{}, fmt.Errorf("yapılandırmada audio_format opus, m4a veya mp3 olmalı: %q", path)
+		return Settings{}, i18n.Errorf("config.audio_format_invalid", path)
 	}
 	if strings.HasPrefix(settings.MusicDir, "~/") {
 		home, err := os.UserHomeDir()
@@ -122,41 +121,41 @@ func Load(path string) (Settings, error) {
 		settings.MusicDir = filepath.Join(home, settings.MusicDir[2:])
 	}
 	if !filepath.IsAbs(settings.MusicDir) {
-		return Settings{}, fmt.Errorf("music_dir mutlak bir yol olmalı: %q", path)
+		return Settings{}, i18n.Errorf("config.music_dir_abs", path)
 	}
 	if settings.MaxParallelDownloads < 1 || settings.Player.Volume < 0 || settings.Player.Volume > 100 {
-		return Settings{}, fmt.Errorf("max_parallel_downloads ve player.volume ayarları geçersiz: %q", path)
+		return Settings{}, i18n.Errorf("config.downloads_volume_invalid", path)
 	}
 	switch settings.Thumbnails.Protocol {
 	case "auto", "kitty", "sixel", "symbols", "off":
 	default:
-		return Settings{}, fmt.Errorf("thumbnails.protocol ayarı geçersiz: %q", path)
+		return Settings{}, i18n.Errorf("config.thumb_protocol_invalid", path)
 	}
 	switch settings.Player.Equalizer {
 	case "flat", "bass", "vocal", "treble":
 	default:
-		return Settings{}, fmt.Errorf("player.equalizer flat, bass, vocal veya treble olmalı: %q", path)
+		return Settings{}, i18n.Errorf("config.equalizer_invalid", path)
 	}
 	switch settings.Update.Mode {
 	case "notify", "off":
 	default:
-		return Settings{}, fmt.Errorf("update.mode notify veya off olmalı: %q", path)
+		return Settings{}, i18n.Errorf("config.update_mode_invalid", path)
 	}
 	switch settings.UI.Theme {
 	case "default", "dark", "light", "high-contrast":
 	default:
-		return Settings{}, fmt.Errorf("ui.theme default, dark, light veya high-contrast olmalı: %q", path)
+		return Settings{}, i18n.Errorf("config.theme_invalid", path)
 	}
 	settings.UI.Language = strings.ToLower(strings.TrimSpace(settings.UI.Language))
 	if settings.UI.Language == "" {
 		settings.UI.Language = "auto"
 	}
 	if settings.UI.Language != "auto" && !i18n.Supported(settings.UI.Language) {
-		return Settings{}, fmt.Errorf("ui.language auto, %s olmalı: %q", strings.Join(i18n.AvailableLanguages(), ", "), path)
+		return Settings{}, i18n.Errorf("config.language_invalid", strings.Join(i18n.AvailableLanguages(), ", "), path)
 	}
 	settings.YouTube.CookiesFromBrowser = strings.TrimSpace(settings.YouTube.CookiesFromBrowser)
 	if !validBrowser(settings.YouTube.CookiesFromBrowser) {
-		return Settings{}, fmt.Errorf("youtube.cookies_from_browser geçersiz: %q", path)
+		return Settings{}, i18n.Errorf("config.browser_cookies_invalid", path)
 	}
 	settings.MusicDir = filepath.Clean(settings.MusicDir)
 	return settings, nil
