@@ -2,7 +2,7 @@
 
 PREFIX ?= /usr/local
 BINDIR ?= $(PREFIX)/bin
-RELEASE ?= 0.3.0
+RELEASE ?= 0.3.1
 
 build:
 	go build -ldflags="-X github.com/kaset-player/kaset/internal/version.Number=$(RELEASE)" -o bin/kaset ./cmd/kaset
