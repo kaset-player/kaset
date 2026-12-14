@@ -9,14 +9,15 @@ import (
 
 	"github.com/kaset-player/kaset-server/roomcmd"
 	"github.com/kaset-player/kaset/internal/app"
+	"github.com/kaset-player/kaset/internal/i18n"
 )
 
 func newRoomCommand(service *app.Service) *cobra.Command {
-	root := &cobra.Command{Use: "room", Short: "Arkadaşlarınla senkron dinle"}
+	root := &cobra.Command{Use: "room", Short: i18n.T("cli.room_short")}
 	serve := roomcmd.Serve("serve")
 	serve.Args = roomArgs(0, 1)
 	join := &cobra.Command{
-		Use: "join <davet>", Short: "Dinleme odasına katıl",
+		Use: i18n.T("cli.room_join_use"), Short: i18n.T("cli.room_join_short"),
 		Args: roomArgs(1, 1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return service.JoinRoom(cmd.Context(), args[0], func(status string) {
@@ -25,7 +26,7 @@ func newRoomCommand(service *app.Service) *cobra.Command {
 		},
 	}
 	control := &cobra.Command{
-		Use: "control <sahip-bağlantısı> <play|pause|seek|track> [değer]", Short: "Odanın oynatmasını kontrol et",
+		Use: i18n.T("cli.room_control_use"), Short: i18n.T("cli.room_control_short"),
 		Args: roomArgs(2, 3),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			action := args[1]
@@ -34,24 +35,24 @@ func newRoomCommand(service *app.Service) *cobra.Command {
 			switch action {
 			case "play", "pause":
 				if len(args) != 2 {
-					return usageError{"play ve pause değer almaz"}
+					return usageError{i18n.T("cli.room_play_pause_no_arg")}
 				}
 			case "seek":
 				if len(args) != 3 {
-					return usageError{"seek için saniye belirt"}
+					return usageError{i18n.T("cli.room_seek_need_sec")}
 				}
 				seconds, err := strconv.ParseFloat(args[2], 64)
 				if err != nil || math.IsNaN(seconds) || math.IsInf(seconds, 0) || seconds < 0 || seconds > 7*24*3600 {
-					return usageError{"seek konumu geçersiz"}
+					return usageError{i18n.T("cli.room_seek_invalid")}
 				}
 				position = &seconds
 			case "track":
 				if len(args) != 3 {
-					return usageError{"track için video bağlantısı veya kimliği belirt"}
+					return usageError{i18n.T("cli.room_track_need_id")}
 				}
 				input = args[2]
 			default:
-				return usageError{"oda komutu play, pause, seek veya track olmalı"}
+				return usageError{i18n.T("cli.room_cmd_invalid")}
 			}
 			return service.ControlRoom(cmd.Context(), args[0], action, input, position)
 		},
@@ -63,7 +64,7 @@ func newRoomCommand(service *app.Service) *cobra.Command {
 func roomArgs(minimum, maximum int) cobra.PositionalArgs {
 	return func(cmd *cobra.Command, args []string) error {
 		if len(args) < minimum || len(args) > maximum {
-			return usageError{"kullanım: " + cmd.UseLine()}
+			return usageError{i18n.T("cli.room_usage", cmd.UseLine())}
 		}
 		return nil
 	}

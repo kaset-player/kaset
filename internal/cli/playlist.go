@@ -8,17 +8,18 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/kaset-player/kaset/internal/app"
+	"github.com/kaset-player/kaset/internal/i18n"
 )
 
 func playlistArgs(count int) cobra.PositionalArgs {
 	return func(cmd *cobra.Command, args []string) error {
 		if len(args) != count {
-			return usageError{"kullanım: kaset playlist " + cmd.Use}
+			return usageError{i18n.T("cli.playlist_usage", cmd.Use)}
 		}
 		for i, arg := range args {
 			args[i] = strings.TrimSpace(arg)
 			if args[i] == "" {
-				return usageError{"playlist adı veya video boş olamaz"}
+				return usageError{i18n.T("cli.playlist_empty_arg")}
 			}
 		}
 		return nil
@@ -26,10 +27,10 @@ func playlistArgs(count int) cobra.PositionalArgs {
 }
 
 func newPlaylistCommand(service *app.Service) *cobra.Command {
-	root := &cobra.Command{Use: "playlist", Short: "Yerel playlistleri yönet"}
+	root := &cobra.Command{Use: "playlist", Short: i18n.T("cli.playlist_short")}
 	var asJSON bool
 	list := &cobra.Command{
-		Use: "list", Short: "Playlistleri listele", Args: playlistArgs(0),
+		Use: "list", Short: i18n.T("cli.playlist_list_short"), Args: playlistArgs(0),
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			playlists, err := service.Playlists(cmd.Context())
 			if err != nil {
@@ -40,29 +41,29 @@ func newPlaylistCommand(service *app.Service) *cobra.Command {
 				return json.NewEncoder(out).Encode(playlists)
 			}
 			for _, playlist := range playlists {
-				if _, err := fmt.Fprintf(out, "%s\t%d şarkı\n", terminalText(playlist.Name, false), playlist.Count); err != nil {
+				if _, err := fmt.Fprint(out, i18n.T("cli.playlist_track_count", terminalText(playlist.Name, false), playlist.Count)); err != nil {
 					return err
 				}
 			}
 			return nil
 		},
 	}
-	list.Flags().BoolVar(&asJSON, "json", false, "Playlistleri JSON olarak yaz")
+	list.Flags().BoolVar(&asJSON, "json", false, i18n.T("cli.playlist_list_flag_json"))
 	root.AddCommand(list,
 		&cobra.Command{
-			Use: "create <ad>", Short: "Playlist oluştur", Args: playlistArgs(1),
+			Use: i18n.T("cli.playlist_create_use"), Short: i18n.T("cli.playlist_create_short"), Args: playlistArgs(1),
 			RunE: func(cmd *cobra.Command, args []string) error {
 				return service.CreatePlaylist(cmd.Context(), args[0])
 			},
 		},
 		&cobra.Command{
-			Use: "add <ad> <video-kimliği|url>", Short: "Playlist'e şarkı ekle", Args: playlistArgs(2),
+			Use: i18n.T("cli.playlist_add_use"), Short: i18n.T("cli.playlist_add_short"), Args: playlistArgs(2),
 			RunE: func(cmd *cobra.Command, args []string) error {
 				return service.AddToPlaylist(cmd.Context(), args[0], args[1])
 			},
 		},
 		&cobra.Command{
-			Use: "remove <ad> <video-kimliği>", Short: "Playlist'ten şarkı çıkar", Args: playlistArgs(2),
+			Use: i18n.T("cli.playlist_rm_use"), Short: i18n.T("cli.playlist_rm_short"), Args: playlistArgs(2),
 			RunE: func(cmd *cobra.Command, args []string) error {
 				return service.RemoveFromPlaylist(cmd.Context(), args[0], args[1])
 			},

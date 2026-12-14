@@ -8,12 +8,13 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/kaset-player/kaset/internal/app"
+	"github.com/kaset-player/kaset/internal/i18n"
 )
 
 func newLibraryCommand(service *app.Service) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "library",
-		Short: "Yerel müzik klasörlerini ve kütüphaneyi yönet",
+		Short: i18n.T("cli.library_short"),
 	}
 	cmd.AddCommand(
 		newLibraryAddFolderCommand(service),
@@ -28,11 +29,11 @@ func newLibraryCommand(service *app.Service) *cobra.Command {
 func newLibraryAddFolderCommand(service *app.Service) *cobra.Command {
 	var asJSON, noScan bool
 	cmd := &cobra.Command{
-		Use:   "add-folder <klasör>",
-		Short: "Yerel müzik klasörü ekle ve tara",
+		Use:   i18n.T("cli.library_add_use"),
+		Short: i18n.T("cli.library_add_short"),
 		Args: func(_ *cobra.Command, args []string) error {
 			if len(args) != 1 || strings.TrimSpace(args[0]) == "" {
-				return usageError{"kullanım: kaset library add-folder <klasör> [--no-scan] [--json]"}
+				return usageError{i18n.T("cli.library_add_usage")}
 			}
 			return nil
 		},
@@ -56,31 +57,30 @@ func newLibraryAddFolderCommand(service *app.Service) *cobra.Command {
 				}
 				return json.NewEncoder(cmd.OutOrStdout()).Encode(payload)
 			}
-			if _, err := fmt.Fprintf(cmd.OutOrStdout(), "Klasör eklendi: %s\n", terminalText(folder, false)); err != nil {
+			if _, err := fmt.Fprint(cmd.OutOrStdout(), i18n.T("cli.library_add_done", terminalText(folder, false))); err != nil {
 				return err
 			}
 			if summary != nil {
-				_, err = fmt.Fprintf(cmd.OutOrStdout(),
-					"Tarama tamamlandı: %d yeni, %d güncellendi, %d atlandı, %d hatalı, %d kayıp.\n",
-					summary.Added, summary.Updated, summary.Skipped, summary.Failed, summary.Missing)
+				_, err = fmt.Fprint(cmd.OutOrStdout(), i18n.T("cli.library_add_scan",
+					summary.Added, summary.Updated, summary.Skipped, summary.Failed, summary.Missing))
 				return err
 			}
 			return nil
 		},
 	}
-	cmd.Flags().BoolVar(&noScan, "no-scan", false, "Ekledikten sonra tarama yapma")
-	cmd.Flags().BoolVar(&asJSON, "json", false, "Sonucu JSON olarak yaz")
+	cmd.Flags().BoolVar(&noScan, "no-scan", false, i18n.T("cli.library_add_flag_noscan"))
+	cmd.Flags().BoolVar(&asJSON, "json", false, i18n.T("cli.library_flag_json_result"))
 	return cmd
 }
 
 func newLibraryRemoveFolderCommand(service *app.Service) *cobra.Command {
 	var asJSON bool
 	cmd := &cobra.Command{
-		Use:   "remove-folder <klasör>",
-		Short: "Yerel müzik klasörünü listeden çıkar (dosyaları silmez)",
+		Use:   i18n.T("cli.library_rm_use"),
+		Short: i18n.T("cli.library_rm_short"),
 		Args: func(_ *cobra.Command, args []string) error {
 			if len(args) != 1 || strings.TrimSpace(args[0]) == "" {
-				return usageError{"kullanım: kaset library remove-folder <klasör> [--json]"}
+				return usageError{i18n.T("cli.library_rm_usage")}
 			}
 			return nil
 		},
@@ -91,11 +91,11 @@ func newLibraryRemoveFolderCommand(service *app.Service) *cobra.Command {
 			if asJSON {
 				return json.NewEncoder(cmd.OutOrStdout()).Encode(map[string]any{"removed": args[0]})
 			}
-			_, err := fmt.Fprintf(cmd.OutOrStdout(), "Klasör listeden çıkarıldı: %s\n", terminalText(args[0], false))
+			_, err := fmt.Fprint(cmd.OutOrStdout(), i18n.T("cli.library_rm_done", terminalText(args[0], false)))
 			return err
 		},
 	}
-	cmd.Flags().BoolVar(&asJSON, "json", false, "Sonucu JSON olarak yaz")
+	cmd.Flags().BoolVar(&asJSON, "json", false, i18n.T("cli.library_flag_json_result"))
 	return cmd
 }
 
@@ -103,10 +103,10 @@ func newLibraryFoldersCommand(service *app.Service) *cobra.Command {
 	var asJSON bool
 	cmd := &cobra.Command{
 		Use:   "folders",
-		Short: "Ekli yerel müzik klasörlerini listele",
+		Short: i18n.T("cli.library_folders_short"),
 		Args: func(_ *cobra.Command, args []string) error {
 			if len(args) != 0 {
-				return usageError{"kullanım: kaset library folders [--json]"}
+				return usageError{i18n.T("cli.library_folders_usage")}
 			}
 			return nil
 		},
@@ -119,7 +119,7 @@ func newLibraryFoldersCommand(service *app.Service) *cobra.Command {
 				return json.NewEncoder(cmd.OutOrStdout()).Encode(folders)
 			}
 			if len(folders) == 0 {
-				_, err := fmt.Fprintln(cmd.OutOrStdout(), "Henüz yerel müzik klasörü eklenmedi.")
+				_, err := fmt.Fprintln(cmd.OutOrStdout(), i18n.T("cli.library_folders_empty"))
 				return err
 			}
 			for _, f := range folders {
@@ -130,7 +130,7 @@ func newLibraryFoldersCommand(service *app.Service) *cobra.Command {
 			return nil
 		},
 	}
-	cmd.Flags().BoolVar(&asJSON, "json", false, "Klasörleri JSON olarak yaz")
+	cmd.Flags().BoolVar(&asJSON, "json", false, i18n.T("cli.library_folders_flag_json"))
 	return cmd
 }
 
@@ -138,10 +138,10 @@ func newLibraryScanCommand(service *app.Service) *cobra.Command {
 	var asJSON bool
 	cmd := &cobra.Command{
 		Use:   "scan",
-		Short: "Ekli yerel müzik klasörlerini yeniden tara",
+		Short: i18n.T("cli.library_scan_short"),
 		Args: func(_ *cobra.Command, args []string) error {
 			if len(args) != 0 {
-				return usageError{"kullanım: kaset library scan [--json]"}
+				return usageError{i18n.T("cli.library_scan_usage")}
 			}
 			return nil
 		},
@@ -153,24 +153,23 @@ func newLibraryScanCommand(service *app.Service) *cobra.Command {
 			if asJSON {
 				return json.NewEncoder(cmd.OutOrStdout()).Encode(summary)
 			}
-			_, err = fmt.Fprintf(cmd.OutOrStdout(),
-				"%d klasör tarandı: %d yeni, %d güncellendi, %d atlandı, %d hatalı, %d kayıp.\n",
-				summary.Folders, summary.Added, summary.Updated, summary.Skipped, summary.Failed, summary.Missing)
+			_, err = fmt.Fprint(cmd.OutOrStdout(), i18n.T("cli.library_scan_done",
+				summary.Folders, summary.Added, summary.Updated, summary.Skipped, summary.Failed, summary.Missing))
 			return err
 		},
 	}
-	cmd.Flags().BoolVar(&asJSON, "json", false, "Sonucu JSON olarak yaz")
+	cmd.Flags().BoolVar(&asJSON, "json", false, i18n.T("cli.library_flag_json_result"))
 	return cmd
 }
 
 func newLibrarySearchCommand(service *app.Service) *cobra.Command {
 	var asJSON bool
 	cmd := &cobra.Command{
-		Use:   "search <sorgu>",
-		Short: "Yerel kütüphanede internetsiz ara",
+		Use:   i18n.T("cli.library_search_use"),
+		Short: i18n.T("cli.library_search_short"),
 		Args: func(_ *cobra.Command, args []string) error {
 			if len(args) == 0 {
-				return usageError{"kullanım: kaset library search <sorgu> [--json]"}
+				return usageError{i18n.T("cli.library_search_usage")}
 			}
 			return nil
 		},
@@ -183,7 +182,7 @@ func newLibrarySearchCommand(service *app.Service) *cobra.Command {
 				return json.NewEncoder(cmd.OutOrStdout()).Encode(results)
 			}
 			if len(results) == 0 {
-				_, err := fmt.Fprintln(cmd.OutOrStdout(), "Yerel kütüphanede eşleşen şarkı bulunamadı.")
+				_, err := fmt.Fprintln(cmd.OutOrStdout(), i18n.T("cli.library_search_empty"))
 				return err
 			}
 			for _, r := range results {
@@ -202,6 +201,6 @@ func newLibrarySearchCommand(service *app.Service) *cobra.Command {
 			return nil
 		},
 	}
-	cmd.Flags().BoolVar(&asJSON, "json", false, "Sonuçları JSON olarak yaz")
+	cmd.Flags().BoolVar(&asJSON, "json", false, i18n.T("cli.library_search_flag_json"))
 	return cmd
 }

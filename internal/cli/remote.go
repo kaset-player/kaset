@@ -9,13 +9,14 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/kaset-player/kaset/internal/app"
+	"github.com/kaset-player/kaset/internal/i18n"
 )
 
 func addRemoteCommands(root *cobra.Command, service *app.Service) {
 	var name string
 	var offline, off, importJSON, syncJSON bool
 	importCmd := &cobra.Command{
-		Use: "import <youtube-playlist-url>", Short: "YouTube playlist'ini içe aktar", Args: playlistArgs(1),
+		Use: i18n.T("cli.playlist_import_use"), Short: i18n.T("cli.playlist_import_short"), Args: playlistArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			saved, err := service.ImportPlaylist(cmd.Context(), args[0], name, offline)
 			if saved == "" {
@@ -28,11 +29,11 @@ func addRemoteCommands(root *cobra.Command, service *app.Service) {
 			return errors.Join(err, writeErr)
 		},
 	}
-	importCmd.Flags().StringVar(&name, "name", "", "Yerel playlist adı")
-	importCmd.Flags().BoolVar(&offline, "offline", false, "Şarkıları da indir")
-	importCmd.Flags().BoolVar(&importJSON, "json", false, "İçe aktarılan adı JSON olarak yaz")
+	importCmd.Flags().StringVar(&name, "name", "", i18n.T("cli.playlist_import_flag_name"))
+	importCmd.Flags().BoolVar(&offline, "offline", false, i18n.T("cli.playlist_import_flag_offline"))
+	importCmd.Flags().BoolVar(&importJSON, "json", false, i18n.T("cli.playlist_import_flag_json"))
 	syncCmd := &cobra.Command{
-		Use: "sync <ad>", Short: "YouTube playlist'indeki yeni şarkıları ekle", Args: playlistArgs(1),
+		Use: i18n.T("cli.playlist_sync_use"), Short: i18n.T("cli.playlist_sync_short"), Args: playlistArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			result, err := service.SyncPlaylist(cmd.Context(), args[0])
 			if result.Missing == nil && err != nil {
@@ -41,20 +42,20 @@ func addRemoteCommands(root *cobra.Command, service *app.Service) {
 			if syncJSON {
 				return errors.Join(err, json.NewEncoder(cmd.OutOrStdout()).Encode(result))
 			}
-			_, writeErr := fmt.Fprintf(cmd.OutOrStdout(), "Eklenen: %d\nYouTube'da görünmeyen: %s\n", result.Added, strings.Join(result.Missing, ", "))
+			_, writeErr := fmt.Fprint(cmd.OutOrStdout(), i18n.T("cli.playlist_sync_output", result.Added, strings.Join(result.Missing, ", ")))
 			return errors.Join(err, writeErr)
 		},
 	}
-	syncCmd.Flags().BoolVar(&syncJSON, "json", false, "Senkronizasyon raporunu JSON olarak yaz")
+	syncCmd.Flags().BoolVar(&syncJSON, "json", false, i18n.T("cli.playlist_sync_flag_json"))
 	offlineCmd := &cobra.Command{
-		Use: "offline <ad>", Short: "Playlist'i offline kullanıma hazırla", Args: playlistArgs(1),
+		Use: i18n.T("cli.playlist_offline_use"), Short: i18n.T("cli.playlist_offline_short"), Args: playlistArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return service.SetPlaylistOffline(cmd.Context(), args[0], !off)
 		},
 	}
-	offlineCmd.Flags().BoolVar(&off, "off", false, "Otomatik indirmeyi kapat")
+	offlineCmd.Flags().BoolVar(&off, "off", false, i18n.T("cli.playlist_offline_flag_off"))
 	root.AddCommand(importCmd, syncCmd, offlineCmd, &cobra.Command{
-		Use: "export <ad>", Short: "Playlist'i M3U olarak yaz", Args: playlistArgs(1),
+		Use: i18n.T("cli.playlist_export_use"), Short: i18n.T("cli.playlist_export_short"), Args: playlistArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return service.ExportPlaylist(cmd.Context(), args[0], cmd.OutOrStdout())
 		},

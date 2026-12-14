@@ -11,6 +11,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/kaset-player/kaset/internal/app"
+	"github.com/kaset-player/kaset/internal/i18n"
 	"github.com/kaset-player/kaset/internal/tui"
 	"github.com/kaset-player/kaset/internal/version"
 )
@@ -28,12 +29,12 @@ func Execute(ctx context.Context, service *app.Service) int {
 	root := &cobra.Command{
 		Use:           "kaset",
 		Version:       version.Number,
-		Short:         "Terminal için YouTube müzik aracı",
+		Short:         i18n.T("cli.root_short"),
 		SilenceErrors: true,
 		SilenceUsage:  true,
 		Args: func(_ *cobra.Command, args []string) error {
 			if len(args) > 0 {
-				return usageError{fmt.Sprintf("bilinmeyen komut: %q", args[0])}
+				return usageError{i18n.T("cli.unknown_cmd", args[0])}
 			}
 			return nil
 		},
@@ -42,19 +43,19 @@ func Execute(ctx context.Context, service *app.Service) int {
 				return service.ApplyUpdate(cmd.Context(), cmd.OutOrStdout())
 			}
 			if missing := app.MissingPlaybackTools(); len(missing) != 0 {
-				return fmt.Errorf("eksik araçlar: %s. Kurduktan sonra kaset doctor ile doğrula", strings.Join(missing, ", "))
+				return i18n.Errorf("cli.missing_tools", strings.Join(missing, ", "))
 			}
 			return tui.Run(cmd.Context(), service)
 		},
 	}
-	root.Flags().BoolVar(&runUpdate, "update", false, "Yeni Kaset sürümünü indir ve uygula")
+	root.Flags().BoolVar(&runUpdate, "update", false, i18n.T("cli.flag_update"))
 	root.SetArgs(os.Args[1:])
 	root.SetFlagErrorFunc(func(_ *cobra.Command, err error) error {
 		return usageError{err.Error()}
 	})
 	root.AddCommand(newVersionCommand(), newUpdateCommand(service), newSearchCommand(service), newPlayCommand(service), newThumbnailCommand(service), newDoctorCommand(service), newPlaylistCommand(service), newLibraryCommand(service), newDownloadCommand(service), newCleanCommand(service), newLyricsCommand(service), newRoomCommand(service))
 	if err := root.ExecuteContext(ctx); err != nil {
-		_, _ = fmt.Fprintln(root.ErrOrStderr(), "Hata:", terminalText(err.Error(), true))
+		_, _ = fmt.Fprintln(root.ErrOrStderr(), i18n.T("cli.error_prefix"), terminalText(err.Error(), true))
 		var usage usageError
 		if errors.As(err, &usage) {
 			return 2

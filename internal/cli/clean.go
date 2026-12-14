@@ -8,15 +8,16 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/kaset-player/kaset/internal/app"
+	"github.com/kaset-player/kaset/internal/i18n"
 )
 
 func newCleanCommand(service *app.Service) *cobra.Command {
 	var confirm, asJSON bool
 	cmd := &cobra.Command{
-		Use: "clean", Short: "Playlistlerde bulunmayan indirmeleri listele veya temizle",
+		Use: "clean", Short: i18n.T("cli.clean_short"),
 		Args: func(_ *cobra.Command, args []string) error {
 			if len(args) != 0 {
-				return usageError{"kullanım: kaset clean [--yes] [--json]"}
+				return usageError{i18n.T("cli.clean_usage")}
 			}
 			return nil
 		},
@@ -34,13 +35,13 @@ func newCleanCommand(service *app.Service) *cobra.Command {
 				}
 			}
 			if !confirm && len(items) != 0 {
-				_, writeErr := fmt.Fprintln(cmd.ErrOrStderr(), "Bu dosyaları silmek için kaset clean --yes çalıştırın.")
+				_, writeErr := fmt.Fprintln(cmd.ErrOrStderr(), i18n.T("cli.clean_confirm_hint"))
 				return errors.Join(err, writeErr)
 			}
 			return err
 		},
 	}
-	cmd.Flags().BoolVar(&confirm, "yes", false, "Listelenen sahipsiz dosyaların silinmesini onayla")
-	cmd.Flags().BoolVar(&asJSON, "json", false, "Dosyaları JSON olarak yaz")
+	cmd.Flags().BoolVar(&confirm, "yes", false, i18n.T("cli.clean_flag_yes"))
+	cmd.Flags().BoolVar(&asJSON, "json", false, i18n.T("cli.clean_flag_json"))
 	return cmd
 }

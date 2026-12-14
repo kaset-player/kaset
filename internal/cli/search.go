@@ -8,20 +8,21 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/kaset-player/kaset/internal/app"
+	"github.com/kaset-player/kaset/internal/i18n"
 )
 
 func newSearchCommand(service *app.Service) *cobra.Command {
 	var limit int
 	var asJSON bool
 	cmd := &cobra.Command{
-		Use:   "search <sorgu>",
-		Short: "YouTube’da ara",
+		Use:   i18n.T("cli.search_use"),
+		Short: i18n.T("cli.search_short"),
 		Args: func(cmd *cobra.Command, args []string) error {
 			if len(args) != 1 || strings.TrimSpace(args[0]) == "" {
-				return usageError{"kullanım: kaset search \"sorgu\""}
+				return usageError{i18n.T("cli.search_usage")}
 			}
 			if cmd.Flags().Changed("limit") && limit < 1 {
-				return usageError{"--limit pozitif olmalı"}
+				return usageError{i18n.T("cli.search_limit_positive")}
 			}
 			return nil
 		},
@@ -39,7 +40,7 @@ func newSearchCommand(service *app.Service) *cobra.Command {
 				return json.NewEncoder(out).Encode(results)
 			}
 			if len(results) == 0 {
-				_, err := fmt.Fprintln(out, "Sonuç bulunamadı.")
+				_, err := fmt.Fprintln(out, i18n.T("cli.search_no_results"))
 				return err
 			}
 			for _, result := range results {
@@ -54,7 +55,7 @@ func newSearchCommand(service *app.Service) *cobra.Command {
 			return nil
 		},
 	}
-	cmd.Flags().IntVar(&limit, "limit", app.DefaultSearchLimit, "En fazla sonuç sayısı (yapılandırmayı geçersiz kılar)")
-	cmd.Flags().BoolVar(&asJSON, "json", false, "Sonuçları JSON olarak yaz")
+	cmd.Flags().IntVar(&limit, "limit", app.DefaultSearchLimit, i18n.T("cli.search_flag_limit"))
+	cmd.Flags().BoolVar(&asJSON, "json", false, i18n.T("cli.search_flag_json"))
 	return cmd
 }

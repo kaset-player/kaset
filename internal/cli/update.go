@@ -6,6 +6,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/kaset-player/kaset/internal/app"
+	"github.com/kaset-player/kaset/internal/i18n"
 )
 
 func newUpdateCommand(service *app.Service) *cobra.Command {
@@ -13,10 +14,10 @@ func newUpdateCommand(service *app.Service) *cobra.Command {
 	var skipVersion string
 	cmd := &cobra.Command{
 		Use:   "update",
-		Short: "Yeni Kaset sürümünü kontrol et veya uygula",
+		Short: i18n.T("cli.update_short"),
 		Args: func(_ *cobra.Command, args []string) error {
 			if len(args) != 0 {
-				return usageError{"kullanım: kaset update [--check] [--skip SÜRÜM]"}
+				return usageError{i18n.T("cli.update_usage")}
 			}
 			return nil
 		},
@@ -25,7 +26,7 @@ func newUpdateCommand(service *app.Service) *cobra.Command {
 				if err := service.SkipUpdate(skipVersion); err != nil {
 					return err
 				}
-				_, err := fmt.Fprintf(cmd.OutOrStdout(), "%s sürüm bildirimi gizlendi (kritik sürümler gizlenmez).\n", skipVersion)
+				_, err := fmt.Fprint(cmd.OutOrStdout(), i18n.T("cli.update_skipped", skipVersion))
 				return err
 			}
 			if checkOnly {
@@ -34,16 +35,16 @@ func newUpdateCommand(service *app.Service) *cobra.Command {
 					return err
 				}
 				if !res.Available || res.Manifest == nil {
-					_, err := fmt.Fprintf(cmd.OutOrStdout(), "Kaset güncel (%s).\n", res.CurrentVersion)
+					_, err := fmt.Fprint(cmd.OutOrStdout(), i18n.T("cli.update_up_to_date", res.CurrentVersion))
 					return err
 				}
-				_, err = fmt.Fprintf(cmd.OutOrStdout(), "Yeni sürüm %s mevcut (önem: %s). Güncellemek için: kaset update\n", res.Manifest.Version, res.Manifest.Severity)
+				_, err = fmt.Fprint(cmd.OutOrStdout(), i18n.T("cli.update_available", res.Manifest.Version, res.Manifest.Severity))
 				return err
 			}
 			return service.ApplyUpdate(cmd.Context(), cmd.OutOrStdout())
 		},
 	}
-	cmd.Flags().BoolVar(&checkOnly, "check", false, "Yalnızca yeni sürümü kontrol et")
-	cmd.Flags().StringVar(&skipVersion, "skip", "", "Belirtilen sürümün bildirimini gizle")
+	cmd.Flags().BoolVar(&checkOnly, "check", false, i18n.T("cli.update_flag_check"))
+	cmd.Flags().StringVar(&skipVersion, "skip", "", i18n.T("cli.update_flag_skip"))
 	return cmd
 }

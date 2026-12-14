@@ -9,16 +9,17 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/kaset-player/kaset/internal/app"
+	"github.com/kaset-player/kaset/internal/i18n"
 )
 
 func newDoctorCommand(service *app.Service) *cobra.Command {
 	var asJSON bool
 	cmd := &cobra.Command{
 		Use:   "doctor",
-		Short: "Sistem araçlarını ve uygulama yollarını kontrol et",
+		Short: i18n.T("cli.doctor_short"),
 		Args: func(_ *cobra.Command, args []string) error {
 			if len(args) != 0 {
-				return usageError{"kullanım: kaset doctor [--json]"}
+				return usageError{i18n.T("cli.doctor_usage")}
 			}
 			return nil
 		},
@@ -33,7 +34,7 @@ func newDoctorCommand(service *app.Service) *cobra.Command {
 			return printDoctor(cmd.OutOrStdout(), report)
 		},
 	}
-	cmd.Flags().BoolVar(&asJSON, "json", false, "Tanı raporunu JSON olarak yaz")
+	cmd.Flags().BoolVar(&asJSON, "json", false, i18n.T("cli.doctor_flag_json"))
 	return cmd
 }
 
@@ -43,20 +44,20 @@ func printDoctor(out io.Writer, report app.DoctorReport) error {
 		status := tool.Version
 		switch tool.Status {
 		case "missing":
-			status = "kurulu değil"
+			status = i18n.T("cli.doctor_missing")
 		case "error":
-			status = "sürüm okunamadı"
+			status = i18n.T("cli.doctor_error")
 		}
 		if tool.Optional && tool.Status != "ok" {
-			status += " (isteğe bağlı)"
+			status += i18n.T("cli.doctor_optional")
 		}
 		if tool.Detail != "" {
 			status += " — " + tool.Detail
 		}
 		fmt.Fprintf(&body, "%-8s %s\n", tool.Name, terminalText(status, false))
 	}
-	fmt.Fprintf(&body, "\nSürüm         %s (%s)\nGüncelleme    %s\nYapılandırma  %s\nKütüphane    %s\nKüçük resim  %s\nLog          %s\nÇalışma yolu %s\n",
-		report.Version, report.InstallKind, report.UpdateHint, report.Paths.Config, report.Paths.Library, report.Paths.Thumbs, report.Paths.Log, report.Paths.Runtime)
+	body.WriteString(i18n.T("cli.doctor_paths",
+		report.Version, report.InstallKind, report.UpdateHint, report.Paths.Config, report.Paths.Library, report.Paths.Thumbs, report.Paths.Log, report.Paths.Runtime))
 	if report.ConfigError != "" {
 		fmt.Fprintln(&body, terminalText(report.ConfigError, false))
 	}

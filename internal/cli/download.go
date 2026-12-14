@@ -7,22 +7,23 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/kaset-player/kaset/internal/app"
+	"github.com/kaset-player/kaset/internal/i18n"
 )
 
 func newDownloadCommand(service *app.Service) *cobra.Command {
 	var format string
 	var asJSON bool
 	cmd := &cobra.Command{
-		Use: "download <video-kimliği|url>", Short: "YouTube sesini kapak ve metadata ile indir",
+		Use: i18n.T("cli.download_use"), Short: i18n.T("cli.download_short"),
 		Args: func(_ *cobra.Command, args []string) error {
 			if len(args) != 1 {
-				return usageError{"kullanım: kaset download <video-kimliği|url>"}
+				return usageError{i18n.T("cli.download_usage")}
 			}
 			switch format {
 			case "", "opus", "m4a", "mp3":
 				return nil
 			default:
-				return usageError{"--format opus, m4a veya mp3 olmalı"}
+				return usageError{i18n.T("cli.download_format_err")}
 			}
 		},
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -37,7 +38,7 @@ func newDownloadCommand(service *app.Service) *cobra.Command {
 			return err
 		},
 	}
-	cmd.Flags().StringVar(&format, "format", "", "Ses biçimi (opus, m4a, mp3)")
-	cmd.Flags().BoolVar(&asJSON, "json", false, "İndirilen dosya yolunu JSON olarak yaz")
+	cmd.Flags().StringVar(&format, "format", "", i18n.T("cli.download_flag_format"))
+	cmd.Flags().BoolVar(&asJSON, "json", false, i18n.T("cli.download_flag_json"))
 	return cmd
 }

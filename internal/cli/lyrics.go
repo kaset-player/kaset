@@ -6,14 +6,15 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/kaset-player/kaset/internal/app"
+	"github.com/kaset-player/kaset/internal/i18n"
 )
 
 func newLyricsCommand(service *app.Service) *cobra.Command {
 	return &cobra.Command{
-		Use: "lyrics <dosya|video-kimliği|url>", Short: "Yerel LRC veya TXT şarkı sözünü göster",
+		Use: i18n.T("cli.lyrics_use"), Short: i18n.T("cli.lyrics_short"),
 		Args: func(_ *cobra.Command, args []string) error {
 			if len(args) != 1 {
-				return usageError{"kullanım: kaset lyrics <dosya|video-kimliği|url>"}
+				return usageError{i18n.T("cli.lyrics_usage")}
 			}
 			return nil
 		},
