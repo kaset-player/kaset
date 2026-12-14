@@ -567,3 +567,7 @@ room_help_external = "o  Inspect and open external link"
 room_help_kick = "In Members view: x  Kick selected member"
 room_help_chat_history = "PgUp/PgDn  Chat history"
 room_members_count = "%s%s · %d online"
+
+[mpris]
+invalid_volume = "invalid volume level"
+name_unavailable = "could not acquire kaset media session name"

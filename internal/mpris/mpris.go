@@ -3,7 +3,6 @@ package mpris
 
 import (
 	"context"
-	"fmt"
 	"os"
 	"strconv"
 	"strings"
@@ -11,6 +10,8 @@ import (
 	"github.com/godbus/dbus/v5"
 	"github.com/godbus/dbus/v5/introspect"
 	"github.com/godbus/dbus/v5/prop"
+
+	"github.com/kaset-player/kaset/internal/i18n"
 )
 
 const (
@@ -95,7 +96,7 @@ func export(conn *dbus.Conn, send func(Action)) (*Server, error) {
 			"Volume": {Value: 0.7, Writable: true, Emit: prop.EmitTrue, Callback: func(change *prop.Change) *dbus.Error {
 				v := change.Value.(float64)
 				if v < 0 || v != v {
-					return dbus.MakeFailedError(fmt.Errorf("geçersiz ses seviyesi"))
+					return dbus.MakeFailedError(i18n.Err("mpris.invalid_volume"))
 				}
 				return api.action("volume", min(1, v))
 			}},
@@ -132,7 +133,7 @@ func export(conn *dbus.Conn, send func(Action)) (*Server, error) {
 			return nil, err
 		}
 		if reply != dbus.RequestNameReplyPrimaryOwner {
-			return nil, fmt.Errorf("kaset medya oturumu adı alınamadı")
+			return nil, i18n.Err("mpris.name_unavailable")
 		}
 	}
 	return &Server{conn: conn, prop: props, last: State{Status: "Stopped", Volume: 70}}, nil

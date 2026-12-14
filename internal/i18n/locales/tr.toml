@@ -567,3 +567,7 @@ room_help_external = "o  Harici bağlantıyı incele ve aç"
 room_help_kick = "Üyeler ekranında x  Seçili üyeyi çıkar"
 room_help_chat_history = "PgUp/PgDn  Sohbet geçmişi"
 room_members_count = "%s%s · %d kişi"
+
+[mpris]
+invalid_volume = "geçersiz ses seviyesi"
+name_unavailable = "kaset medya oturumu adı alınamadı"
