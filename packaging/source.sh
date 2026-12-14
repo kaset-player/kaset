@@ -4,7 +4,7 @@ cd -- "$(dirname -- "$0")/.."
 version=$(sed -n 's/^pkgver=//p' packaging/PKGBUILD)
 name="kaset-$version"
 list=()
-for path in cmd internal go.mod go.sum README.md LICENSE; do
+for path in cmd internal go.mod go.sum README.md README.tr.md LICENSE; do
   list+=("$path")
 done
 tar --sort=name --mtime='@0' --owner=0 --group=0 --numeric-owner \

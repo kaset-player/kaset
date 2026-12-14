@@ -1,49 +1,43 @@
+English | [Türkçe](README.tr.md)
+
 # kaset
 
-`kaset version` veya `kaset --version` ile kurulu sürümü görebilirsin.
+Run `kaset version` or `kaset --version` to check the installed version.
 
-Linux terminali için YouTube tabanlı kişisel müzik oynatıcı ve indirici.
+Personal YouTube and local music player / downloader for the terminal.
 
-## İstemci kurulumu
+## Client installation
 
-Paketleri [Releases](https://github.com/kaset-player/kaset/releases) sayfasındaki **Assets** bölümünden indir.
+Download packages from the **Assets** section on the [Releases](https://github.com/kaset-player/kaset/releases) page.
 
-**Linux** arşivini mimarine göre seç ve ayrı bir klasöre aç. Arşivin
-içindeki `make install` komutu hazır ikiliyi `/usr/local/bin/kaset` yoluna
-kurar. Yönetici izni olmadan kurmak için `make install PREFIX="$HOME/.local"`
-kullan. Başlangıçta Kaset `mpv`, `yt-dlp`, `ffmpeg` ve `ffprobe` için PATH’i
-kontrol eder. Bu araçları dağıtımının paket yöneticisinden kur. Sürümler ve
-ayrıntılar için `kaset doctor` komutunu kullan.
+For **Linux**, pick the archive matching your architecture and extract it into a separate folder. Running `make install` inside the archive installs the prebuilt binary to `/usr/local/bin/kaset`. To install without root privileges, run `make install PREFIX="$HOME/.local"`. On startup, Kaset checks `PATH` for `mpv`, `yt-dlp`, `ffmpeg`, and `ffprobe`. Install these tools from your distribution's package manager. Run `kaset doctor` for versions and details.
 
-**Windows x64** için sürümün `Kaset-Setup-*-x64.exe` kurucusunu çalıştır.
-İlk kurulumda internet gerekir. Kurucu mpv, yt-dlp, FFmpeg/ffprobe, Deno
-ve Vulkan yükleyicisini proje yayınlarından indirir ve SHA-256 ile doğrular.
-Kaset Başlat menüsünden açılır ve **Ayarlar → Uygulamalar** listesinden
-kaldırılabilir. Araçlar Kaset’in kendi kurulum dizinine konur. WinGet veya
-Microsoft Store kurulumu gerekmez.
+For **Windows x64**, run the release's `Kaset-Setup-*-x64.exe` installer. Internet access is required for initial setup. The installer downloads `mpv`, `yt-dlp`, `FFmpeg`/`ffprobe`, `Deno`, and the Vulkan loader from upstream releases and verifies them with SHA-256. Kaset launches from the Start Menu and can be removed via **Settings → Apps**. Tools are kept inside Kaset's own install directory — no WinGet or Microsoft Store installation is required.
 
+## Building and usage
 
-## Derleme ve kullanım
-
-Go 1.26 veya üzeri ile `make build` çalıştır. Arama ve YouTube oynatma için `yt-dlp`, oynatma için `mpv`, indirme için `ffmpeg` ve `ffprobe` gerekir. Opus dosyalarına kapak gömmek için yt-dlp'nin kullandığı Python ortamında `mutagen` bulunmalıdır.
+Build with Go 1.26 or later using `make build`. Searching and YouTube playback require `yt-dlp`, playback requires `mpv`, and downloading/local tags require `ffmpeg` and `ffprobe`. Embedding cover art into Opus files requires `mutagen` in the Python environment used by `yt-dlp`.
 
 ```sh
 ./bin/kaset doctor
-./bin/kaset                          # Terminal arayüzü
+./bin/kaset                          # Terminal UI
 ./bin/kaset search 'lofi hip hop'
 ./bin/kaset play 'https://music.youtube.com/watch?v=-JdkeI1xDJk'
 ./bin/kaset download --format m4a -- -JdkeI1xDJk
-./bin/kaset playlist create 'Akşam'
-./bin/kaset playlist add 'Akşam' -- -JdkeI1xDJk
-./bin/kaset playlist export 'Akşam' > aksam.m3u
-./bin/kaset clean                    # Silinebilir dosyaları listeler
+./bin/kaset library add-folder ~/Music
+./bin/kaset library scan
+./bin/kaset library search 'ambient'
+./bin/kaset playlist create 'Evening'
+./bin/kaset playlist add 'Evening' -- -JdkeI1xDJk
+./bin/kaset playlist export 'Evening' > evening.m3u
+./bin/kaset clean                    # Lists removable orphan downloads
 ```
 
-Faz 0 küçük resim prototipini `./bin/kaset thumbnail -- -JdkeI1xDJk` ile açabilirsin. Ana ekran küçük resmi sağ üstte 16 × 8 hücreyle sınırlar. `?` tuşu kısayolları gösterir. Masaüstü oturumunda `playerctl --player=kaset play-pause` kullanılabilir.
+Open the thumbnail prototype with `./bin/kaset thumbnail -- -JdkeI1xDJk`. The main dashboard limits cover art to 16 × 8 cells on the top right. Press `?` for context-sensitive keyboard shortcuts. On desktop sessions, `playerctl --player=kaset play-pause` is supported.
 
-## Yapılandırma
+## Configuration
 
-`$XDG_CONFIG_HOME/kaset/config.toml` dosyasını oluştur. XDG değişkeni yoksa varsayılan yol `~/.config/kaset/config.toml` olur.
+Create `$XDG_CONFIG_HOME/kaset/config.toml` (defaults to `~/.config/kaset/config.toml` when unset):
 
 ```toml
 music_dir = "~/Music/kaset"
@@ -51,8 +45,15 @@ audio_format = "opus"
 max_parallel_downloads = 2
 search_limit = 20
 
+[ui]
+language = "auto" # auto, en, tr
+theme = "default" # default, dark, light, high-contrast
+
+[local_media]
+share_hash = true # Include SHA-256 in room descriptors for exact matching
+
 [thumbnails]
-protocol = "auto" # Ana ekranda renkli bloklar veya off
+protocol = "auto" # Colored blocks on the main dashboard, or off
 
 [player]
 volume = 70
@@ -60,146 +61,70 @@ equalizer = "flat" # flat, bass, vocal, treble
 mpv_extra_args = []
 ```
 
-`doctor` etkin XDG yollarını listeler. `clean --yes` listelenen sahipsiz indirmeleri kaldırır. Playlist'ten şarkı çıkarmak dosyayı korur.
+`doctor` lists active XDG paths. `clean --yes` deletes listed orphan downloads (local music folders are never touched). Removing a track from a playlist keeps the audio file on disk. You can also switch theme and language live inside the **7 → Settings** tab with `Enter`.
 
-### İndirmede isteğe bağlı YouTube oturumu
+### Optional YouTube session for downloads
 
-Kendi bilgisayarındaki tarayıcıyla YouTube'a giriş yaptıktan sonra
-`config.toml` dosyasına aşağıdaki ayarı ekleyebilirsin:
+After signing into YouTube in your local browser, add the following to `config.toml`:
 
 ```toml
 [youtube]
 cookies_from_browser = "firefox"
 ```
 
-Normal indirme önce anonim denenir. YouTube giriş veya yaş doğrulaması
-gerektiğini bildirirse Kaset, yt-dlp'ye seçtiğin tarayıcı profilini
-kullanarak bir kez daha denemesini söyler. Örneğin `firefox:Varsayılan`
-biçimi bir profil seçer. Bu ayar tarayıcı profilinin adıdır. Kaset oturum
-çerezlerini ayrı bir dosyaya yazmaz ve oda sunucusuna göndermez.
-Ayarı kaldırarak veya boş bırakarak özelliği kapatabilirsin.
+Normal downloads are attempted anonymously first. If YouTube reports that sign-in or age verification is required, Kaset retries once instructing `yt-dlp` to use your selected browser profile (for example `firefox:Default`). Kaset never writes cookies to a separate file and never sends them to a room server. Remove or clear the setting to disable this feature.
 
-### YouTube hesap playlist’leri
+### YouTube account playlists
 
-Aynı tarayıcı ayarıyla **Playlistler → YouTube hesabım** bölümünü kullanabilirsin.
-İlk yükleme ve elle yenileme için `R` tuşuna bas. Kaset liste adlarını ve
-kimliklerini 24 saat yerel önbellekte tutar. Listeyi açtığında parçalar
-YouTube’dan alınır. `d` seçili parçayı, `D` açık hesap listesinin tamamını
-indirme kuyruğuna ekler. Odadayken `e` ile seçili parçayı, `E` ile listede
-görünen parçaların tamamını oda kuyruğuna ekleyebilirsin.
+With the same browser setting, you can use **Playlists → My YouTube**. Press `R` for initial load and manual refresh. Kaset caches playlist titles and IDs locally for 24 hours. Opening a playlist fetches its tracks from YouTube. Press `d` to queue the selected track or `D` to download all tracks in the open playlist. While in a room, press `e` for the selected track or `E` for all visible tracks.
 
-Zen veya Firefox profilinde YouTube kapsayıcısız bir sekmede açıksa ve
-Kaset yalnızca Beğenilenler ile Daha Sonra İzle’yi gösteriyorsa,
-`cookies_from_browser` değerinin sonuna `::none` ekle ve `R` ile yenile.
-YouTube bir kapsayıcıda açıksa `::KapsayıcıAdı` kullan.
+If YouTube is open in a non-container tab in Zen or Firefox and Kaset only shows Liked Videos and Watch Later, append `::none` to `cookies_from_browser` and press `R`. If YouTube is open in a container, use `::ContainerName`.
 
-### Odaya özel ve liste dışı playlist ekleme
+### Adding private and unlisted playlists to a room
 
-**Birlikte** ekranında `p` ile YouTube playlist bağlantısını gir. Kaset
-önce anonim olarak dener. Liste giriş gerektiriyorsa kendi tarayıcı
-profilinle yerelde çözümlemeyi dener. Çözümlemeyi `Esc` ile iptal edebilirsin.
+In the **Together** tab, press `p` and paste a YouTube playlist link. Kaset tries anonymously first; if sign-in is required, it resolves the playlist locally using your browser profile. Press `Esc` to cancel resolving.
 
-Odaya sıralı video kimlikleri ve parça bilgileri gönderilir. Oda kuyruğu en
-fazla 200 parça tutar. Özel bir listedeki parçayı bir üye açamazsa yalnızca
-o cihazda bir uyarı gösterilir. İstemci odadan ayrılmadan sıradaki parçayı
-bekler.
+Ordered video IDs and track metadata are sent to the room (queue limit: 200 tracks). If a member cannot open a private track, only that device shows a warning and waits for the next track without leaving the room.
 
-Birlikte modunda video açıkken mpv, yeni sohbet mesajının en fazla 100
-karakterini üç saniye gösterir. Bildirimi kapatmak için `config.toml`
-dosyasında `[player]` bölümüne `room_chat_overlay = false` ekle.
+When video is enabled in Together mode, `mpv` displays up to 100 characters of new chat messages for 3 seconds. Disable this overlay by setting `room_chat_overlay = false` under `[player]` in `config.toml`.
 
-## Şarkı sözleri ve ekolayzer
+## Lyrics and equalizer
 
-Yerel ses dosyasının yanına aynı temel ada sahip bir `.lrc` veya `.txt` yerleştir. `kaset lyrics /yol/şarkı.opus` içeriği gösterir. İndirilmiş kayıtlar için video kimliği de kullanılabilir. Ekolayzer önayarı `player.equalizer` ayarından seçilir.
+Place a `.lrc` or `.txt` file with the same base name next to a local audio file. `kaset lyrics /path/to/song.opus` displays its contents (downloaded tracks can also be queried by video ID). Equalizer presets are configured via `player.equalizer`.
 
-## Arch paketi
+## Arch package
 
-`bash packaging/source.sh` ile yerel kaynak arşivini ve SHA-256 değerini üret. Ardından `cd packaging && makepkg` komutuyla paket oluştur. Paket Bash, Zsh ve Fish tamamlama dosyalarını içerir.
+Run `bash packaging/source.sh` to generate the local source tarball and SHA-256 checksum, then build with `cd packaging && makepkg`. The package includes Bash, Zsh, and Fish completions.
 
-## İnternet dinleme odaları
+## Internet listening rooms
 
-Oda açmak ve katılıma izin vermek için bir [kaset-server](https://github.com/kaset-player/kaset-server) kurulumu gerekir.
+Hosting and joining rooms requires a [kaset-server](https://github.com/kaset-player/kaset-server) instance.
 
-### Arayüz
+### Interface
 
-1. Arama alanından **Esc** ile çık. **6 → Birlikte** sekmesini aç.
-   **a** ile sunucu adresini ve isteğe bağlı görünen adını kaydet.
-2. Kayıtlı sunucuyu seçip **Enter**'a bas. Bağlantı kurulduğunda
-   kullanıcı adını onayla. Sonra bir oda seçip **Enter**'a bas.
-   Şifreli odada oda şifresi katılım sırasında sorulur.
-   **c** tuşu oda oluşturur, **r** listeyi yeniler.
-3. Oda oluştururken şifreyi boş bırakırsan oda herkese açık olur.
-   Varsayılan olarak herkes oda oluşturabilir. Dinleyiciler varsa oda
-   şifresini kullanır.
-   Şarkı ekleme ve oynatma kontrolü için ayrı ayrı **y** (yönetici)
-   veya **h** (herkes) seç.
-4. **/** ile odadayken şarkı ara. Arama veya Kütüphane ekranında
-   **e** seçili şarkıyı oda kuyruğuna ekler. **3 → Playlistler** içinde
-   bir playlist açıldığında **e** tek parçayı, **E** (Shift+e) tüm
-   playlist’i ekler. Playlist listesindeyken **e** tüm seçili playlist’i ekler.
-5. Oynatma izni olanlar **Space** ile oynatır veya duraklatır,
-   **n** ile sıradaki, **b** ile önceki parçaya geçer. **s**, çalan
-   şarkının ardından gelen kuyruğu karıştırır. QuickShell ve `playerctl`,
-   parça adı, sanatçı ve mevcut albüm bilgisiyle aynı kontrolleri sunar. **l** odadan ayrılır. Yönetici ayrıldığında yetki o an
-   odada en uzun süredir bulunan üyeye geçer. Bağlantı kesilirse devir
-   yaklaşık 25 saniye içinde gerçekleşir.
+1. Press **Esc** to leave the search box and open **6 → Together**. Press **a** to save a server address and optional display name.
+2. Select a saved server and press **Enter**. Confirm your username when connected, then select a room and press **Enter** (locked rooms prompt for a password). Press **c** to create a room, **r** to refresh.
+3. Leaving the password empty creates a public room. For adding tracks and playback control, choose **1** (host) or **2** (everyone) separately.
+4. Press **/** to search while in a room. In Search or Library, **e** adds the selected track to the room queue. In **3 → Playlists**, **e** adds one track and **E** (`Shift+e`) adds the entire open playlist. On the playlist list, **e** adds the whole selected playlist.
+5. Members with playback control use **Space** to play/pause, **n** for next, **b** for previous, and **s** to shuffle the upcoming queue. QuickShell and `playerctl` expose the same controls with track title, artist, and album metadata. Press **l** to leave; host privileges transfer to the longest-present member (or after ~25 seconds on disconnect).
 
-**l** ile oda listesinden kayıtlı sunuculara dön. Oda listesindeki **i**
-kullanıcı adını değiştirir. Sunucu adresi, görünen adı ve son kullanıcı adı
-XDG yapılandırma dizinindeki `kaset/servers.json` dosyasına yazılır.
-Oda şifreleri ve sunucu oluşturma anahtarları oturum sırasında kullanılır.
+Press **l** in the room list to return to saved servers, or **i** to change your username. Server URLs, display names, and last usernames are saved in `kaset/servers.json` under your XDG config directory. Room passwords and creation keys are kept only in memory for the session.
 
-Odanın **Üyeler** görünümünü **u** ile aç. Yönetici bir üyeyi seçip
-**x** tuşuna basarak çıkarabilir. Onaylamak için **e** yazıp **Enter**'a bas.
-Bu işlem üyenin oturumunu kapatır. Oda açık kaldığı sürece aynı
-istemci kimliği veya kullanıcı adıyla yeniden katılım engellenir.
-Kaset her sunucu için farklı bir istemci kimliği kullanır. Aynı istemci
-bir odada iki ayrı etkin oturum açamaz. Linux'ta Kaset, aynı makinedeki
-Kaset pencereleri arasında, aynı ağ ad alanında tek ortak dinleme oturumuna izin verir.
-Açık oturum sırasında kimlik dosyası değişirse oturumu kapatır ve
-kendiliğinden yeni kimlikle bağlanmaz. Sunucu aynı istemci UUID'sinin
-eşzamanlı en fazla üç oda açmasına izin verir ve doğrulanmış oturum
-isteklerine toplam kota uygular. Anonim istekler IP ve genel sunucu
-limitlerine tabidir.
+Press **u** to open the **Members** view. The host can select a member, press **x**, and confirm with **y → Enter** to kick them (blocking rejoin by the same client ID or username while the room remains open). Kaset derives a distinct client ID per server and allows at most one active room session per machine on Linux.
 
-Oda kuyruğunda bir şarkıyı seçip **a** ile arkasına YouTube şarkı veya
-playlist bağlantısı ekle. **i** ile ekleme yerini işaretleyip Arama veya
-Playlistler ekranında **e** ya da **E** de kullanabilirsin. Çalan şarkıyı
-seçersen ekleme bekleyen sıranın başına yapılır.
+In the room queue, select a track and press **a** to insert a YouTube track or playlist after it, or press **i** to mark an insertion point for **e** / **E** from Search or Playlists.
 
-**3 → Playlistler → c** indirmesiz bir **Akış** playlist’i oluşturur.
-Arama sonucunda **a** ile şarkıyı bu yerel playlist’e kaydet. Oda
-dışındayken playlist’i açıp istediğin şarkıda **Enter** ile normal
-oynatmayı başlat.
+Press **3 → Playlists → c** to create a streaming-only playlist without downloads.
 
-Oda kuyruğunda bekleyen bir şarkıyı seçip **x** ile çıkar. **z** tüm
-bekleyen sırayı temizler. Her iki işlem için oynatma kontrolü yetkisi
-gerekir. **e → Enter** ile onayla. Çalan şarkı devam eder.
+In the room queue, select a pending track and press **x** to remove it, or **z** to clear the pending queue (requires playback control, confirm with **y → Enter**).
 
-Oda oynatırken istemci sıradaki ve önceki parçayı geçici disk
-önbelleğine hazırlamayı dener. Her ön yükleme 32 MiB ile sınırlıdır.
-Hazır dosya varsa mpv bu dosyayı açar. Oda geçişinde sunucu başlangıç
-için iki saniye ayırır. Önbellek hazır değilse çevrimiçi akış kullanılır.
-Geçici dosyalar odadan normal çıkışta temizlenir.
+While playing in a room, the client prefetches the next and previous tracks into a temporary disk cache (32 MiB cap per track) and cleans temporary files on normal exit.
 
-Odalar ve kuyruklar bellekte tutulur. Son kişi odadan ayrıldığında oda
-listeden kaldırılır. Bir istemci bağlantıyı kapatmadan kaybolursa üyeliği
-yaklaşık 25 saniye sonra sona erer.
-`kaset-server <video-id>` ile eski tek oda ve davet bağlantısı akışı
-da kullanılabilir.
+Rooms and queues are held in memory; a room disappears when the last member leaves.
 
-## Lisans
+## License
 
-MIT Lisansı. Ayrıntılar için [LICENSE](LICENSE) dosyasına bak.
-
-### Schrödinger maddesi
-
-> Hukuki bağlayıcılığı yoktur, tamamen eğlence içindir. Bu madde MIT lisansının
-> yerine geçmez ve onu değiştirmez; çelişirse `LICENSE` dosyasındaki MIT metni geçerlidir.
-
-Çalıştırmadan önce bu yazılım hem çalışıyor hem bozuk durumdadır. Onu başlattığın
-an dalga fonksiyonu çöker ve durumu belirlenir. Gözlemlemediğin hata yoktur,
-gözlemlediğin hata ise issue'dur. Issue'yu açmak da sana düşer.
+MIT License. See [LICENSE](LICENSE) for details.
 
 ### Schrödinger's Clause
 

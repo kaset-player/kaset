@@ -1,12 +1,12 @@
 CREATE TABLE tracks (
   id            TEXT PRIMARY KEY,          -- YouTube video id
   title         TEXT NOT NULL,
-  artist        TEXT,                      -- artist yoksa uploader
+  artist        TEXT,                      -- falls back to uploader
   album         TEXT,
   duration_sec  INTEGER,
   thumbnail_url TEXT,
-  thumb_path    TEXT,                      -- önbellekteki jpg
-  file_path     TEXT,                      -- NULL = indirilmemiş
+  thumb_path    TEXT,                      -- cached jpg path
+  file_path     TEXT,                      -- NULL = not downloaded
   downloaded_at DATETIME,
   added_at      DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
@@ -15,8 +15,8 @@ CREATE TABLE playlists (
   id           INTEGER PRIMARY KEY,
   name         TEXT NOT NULL UNIQUE,
   source       TEXT NOT NULL DEFAULT 'local',  -- 'local' | 'youtube'
-  youtube_id   TEXT,                           -- içe aktarılanlar için
-  offline      INTEGER NOT NULL DEFAULT 0,     -- 1 = tüm şarkılar indirilmiş tutulur
+  youtube_id   TEXT,                           -- set for imported playlists
+  offline      INTEGER NOT NULL DEFAULT 0,     -- 1 = keep all tracks downloaded
   created_at   DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 

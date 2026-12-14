@@ -27,6 +27,7 @@ package() {
   install -Dm755 kaset "$pkgdir/usr/bin/kaset"
   install -Dm644 LICENSE "$pkgdir/usr/share/licenses/kaset/LICENSE"
   install -Dm644 README.md "$pkgdir/usr/share/doc/kaset/README.md"
+  install -Dm644 README.tr.md "$pkgdir/usr/share/doc/kaset/README.tr.md"
   install -d "$pkgdir/usr/share/bash-completion/completions" "$pkgdir/usr/share/zsh/site-functions" "$pkgdir/usr/share/fish/vendor_completions.d"
   ./kaset completion bash > "$pkgdir/usr/share/bash-completion/completions/kaset"
   ./kaset completion zsh > "$pkgdir/usr/share/zsh/site-functions/_kaset"

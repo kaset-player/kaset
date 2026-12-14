@@ -10,6 +10,9 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
+	"syscall"
+	"unsafe"
 )
 
 //go:embed install.ps1 kaset.exe
@@ -17,21 +20,48 @@ var payload embed.FS
 
 var release = "development"
 
+func isTurkish() bool {
+	k32 := syscall.NewLazyDLL("kernel32.dll")
+	proc := k32.NewProc("GetUserDefaultLocaleName")
+	if err := proc.Find(); err == nil {
+		buf := make([]uint16, 85)
+		r1, _, _ := proc.Call(uintptr(unsafe.Pointer(&buf[0])), uintptr(len(buf)))
+		if r1 > 0 {
+			loc := strings.ToLower(syscall.UTF16ToString(buf[:r1]))
+			return strings.HasPrefix(loc, "tr")
+		}
+	}
+	return strings.HasPrefix(strings.ToLower(os.Getenv("LANG")), "tr")
+}
+
 func main() {
-	if err := install(context.Background()); err != nil {
-		fmt.Fprintln(os.Stderr, "Kurulum hatası:", err)
-		fmt.Print("Kapatmak için Enter tuşuna bas.")
+	tr := isTurkish()
+	if err := install(context.Background(), tr); err != nil {
+		if tr {
+			fmt.Fprintln(os.Stderr, "Kurulum hatası:", err)
+			fmt.Print("Kapatmak için Enter tuşuna bas.")
+		} else {
+			fmt.Fprintln(os.Stderr, "Installation error:", err)
+			fmt.Print("Press Enter to close.")
+		}
 		_, _ = bufio.NewReader(os.Stdin).ReadString('\n')
 		os.Exit(1)
 	}
-	fmt.Print("Kurulum tamamlandı. Başlat menüsünden Kaset'i açabilirsin. Kapatmak için Enter tuşuna bas.")
+	if tr {
+		fmt.Print("Kurulum tamamlandı. Başlat menüsünden Kaset'i açabilirsin. Kapatmak için Enter tuşuna bas.")
+	} else {
+		fmt.Print("Installation complete. You can open Kaset from the Start Menu. Press Enter to close.")
+	}
 	_, _ = bufio.NewReader(os.Stdin).ReadString('\n')
 }
 
-func install(ctx context.Context) error {
+func install(ctx context.Context, tr bool) error {
 	root := os.Getenv("SystemRoot")
 	if !filepath.IsAbs(root) {
-		return fmt.Errorf("Windows sistem dizini bulunamadı")
+		if tr {
+			return fmt.Errorf("Windows sistem dizini bulunamadı")
+		}
+		return fmt.Errorf("Windows system directory not found")
 	}
 	stage, err := os.MkdirTemp("", "kaset-setup-")
 	if err != nil {

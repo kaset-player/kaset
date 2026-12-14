@@ -30,7 +30,7 @@ jobs:
           release="${GITHUB_REF_NAME#v}"
           gh release create "$GITHUB_REF_NAME" --draft \
             --title "Kaset $release" \
-            --notes "CI tarafından derlenen taslak sürüm. Yerel imzalama sonrası yayınlanır." \
+            --notes "Draft release built by CI. Published after local Ed25519 signing." \
             "packaging/kaset-$release-linux-amd64.tar.gz" \
             "packaging/kaset-$release-linux-arm64.tar.gz" \
             "packaging/Kaset-Setup-$release-x64.exe" \

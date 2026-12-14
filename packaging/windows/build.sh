@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$0")/../.."
-release=${1:?sürüm gerekli}
+release=${1:?release version required}
 [[ "$release" =~ ^[0-9][0-9.a-zA-Z-]*$ ]]
 stage=$(mktemp -d)
 trap 'rm -rf -- "$stage"' EXIT
