@@ -7,12 +7,15 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 
 	"github.com/kaset-player/kaset/internal/app"
+	"github.com/kaset-player/kaset/internal/i18n"
 	"github.com/kaset-player/kaset/internal/library"
 	"github.com/kaset-player/kaset/internal/room"
 	"github.com/kaset-player/kaset/internal/youtube"
 )
 
 func TestRoomExternalApprovalPromptAndPersistence(t *testing.T) {
+	i18n.Set("en")
+	t.Cleanup(func() { i18n.Set("auto") })
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	svc := app.New(youtube.New(nil))
 	source := "https://vimeo.com/987654321"
@@ -24,13 +27,14 @@ func TestRoomExternalApprovalPromptAndPersistence(t *testing.T) {
 			id:        1,
 			cancel:    func() {},
 			approvals: make(chan string, 1),
-			status:    "Harici bağlantı bekliyor. Birlikte ekranında o ile incele ve aç.",
-			state:     app.RoomState{Video: "web-1234", Source: source, Title: "Harici medya · vimeo.com", Revision: 1},
+			status:    i18n.T("app.room_external_waiting"),
+			state:     app.RoomState{Video: "web-1234", Source: source, Title: "External media · vimeo.com", Revision: 1},
 		},
 	}
 
-	if !strings.Contains(m.roomShortcutLine(), roomExternalApproveKey) {
-		t.Fatalf("expected %q in room shortcut line: %q", roomExternalApproveKey, m.roomShortcutLine())
+	approveKey := i18n.T("tui.room_external_approve_key")
+	if !strings.Contains(m.roomShortcutLine(), approveKey) {
+		t.Fatalf("expected %q in room shortcut line: %q", approveKey, m.roomShortcutLine())
 	}
 
 	_ = m.key(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'o'}})
@@ -38,16 +42,16 @@ func TestRoomExternalApprovalPromptAndPersistence(t *testing.T) {
 		t.Fatalf("expected prompt with full URL and IP warning, got: %q", m.prompt)
 	}
 
-	// Non-"aç" confirmation must not approve.
-	cmd := m.promptAction("evet")
+	// Non-"y" confirmation must not approve.
+	cmd := m.promptAction("yes")
 	if cmd != nil || len(m.room.approvals) != 0 {
-		t.Fatal("non-aç input approved external media")
+		t.Fatal("non-y input approved external media")
 	}
 
-	// Exact "aç" confirmation approves and persists trust.
-	cmd = m.promptAction("aç")
+	// Exact "y" confirmation approves and persists trust.
+	cmd = m.promptAction("y")
 	if cmd == nil {
-		t.Fatal("expected persistence command on aç confirmation")
+		t.Fatal("expected persistence command on y confirmation")
 	}
 	select {
 	case got := <-m.room.approvals:
@@ -115,6 +119,8 @@ func TestRoomUpdateSkipsDetailsForExternalMedia(t *testing.T) {
 }
 
 func TestRoomGateWaitingStatusLine(t *testing.T) {
+	i18n.Set("en")
+	t.Cleanup(func() { i18n.Set("auto") })
 	m := &dashboard{
 		ctx: t.Context(),
 		svc: app.New(youtube.New(nil)),
@@ -130,13 +136,44 @@ func TestRoomGateWaitingStatusLine(t *testing.T) {
 		},
 	}
 	got := m.statusLine()
-	if !strings.Contains(got, "Başlamak için bekleniyor · 2/3 hazır · 9 sn") {
+	if !strings.Contains(got, "Waiting to start · 2/3 ready · 9 s") {
 		t.Fatalf("unexpected gate status line: %q", got)
 	}
 
-	m.room.status = "Harici bağlantı bekliyor. Birlikte ekranında o ile incele ve aç."
+	m.room.status = i18n.T("app.room_external_waiting")
 	got = m.statusLine()
-	if !strings.Contains(got, "Harici bağlantı bekliyor") {
+	if !strings.Contains(got, "External link pending") {
 		t.Fatalf("expected external approval notice to take precedence, got: %q", got)
+	}
+}
+
+func TestRoomPolicyPromptUsesOneAndTwo(t *testing.T) {
+	i18n.Set("en")
+	t.Cleanup(func() { i18n.Set("auto") })
+	m := &dashboard{tab: roomTab}
+	var gotEveryone *bool
+	m.askRoomPolicy(i18n.T("tui.room_policy_prompt"), func(everyone bool) tea.Cmd {
+		gotEveryone = &everyone
+		return nil
+	})
+	// Legacy Turkish letters must be rejected.
+	_ = m.promptAction("h")
+	if gotEveryone != nil || m.room.status != i18n.T("tui.room_bad_policy") {
+		t.Fatalf("expected legacy 'h' to be rejected, gotEveryone=%v status=%q", gotEveryone, m.room.status)
+	}
+	// "1" selects host (everyone=false).
+	_ = m.promptAction("1")
+	if gotEveryone == nil || *gotEveryone {
+		t.Fatalf("expected '1' to select host (everyone=false), got %v", gotEveryone)
+	}
+	// "2" selects everyone (everyone=true).
+	gotEveryone = nil
+	m.askRoomPolicy(i18n.T("tui.room_policy_prompt"), func(everyone bool) tea.Cmd {
+		gotEveryone = &everyone
+		return nil
+	})
+	_ = m.promptAction("2")
+	if gotEveryone == nil || !*gotEveryone {
+		t.Fatalf("expected '2' to select everyone (everyone=true), got %v", gotEveryone)
 	}
 }

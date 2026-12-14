@@ -95,8 +95,8 @@ func TestMouseNavigationAndSidebarTabSwitch(t *testing.T) {
 	// Narrow layout hides sidebar and makes top header tabs clickable at Y=0.
 	m.width, m.height, m.tab = 80, 24, searchTab
 	_, spans := m.renderHeader(m.width, m.height)
-	if len(spans) != len(dashboardTabs) {
-		t.Fatalf("expected %d header tab spans in narrow layout, got %d", len(dashboardTabs), len(spans))
+	if len(spans) != len(dashboardTabNames()) {
+		t.Fatalf("expected %d header tab spans in narrow layout, got %d", len(dashboardTabNames()), len(spans))
 	}
 	target := spans[libraryTab]
 	_, _ = m.Update(tea.MouseMsg{Button: tea.MouseButtonLeft, Action: tea.MouseActionPress, X: target.start, Y: 0})

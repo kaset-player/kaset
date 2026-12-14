@@ -10,6 +10,7 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 
 	"github.com/kaset-player/kaset/internal/app"
+	"github.com/kaset-player/kaset/internal/i18n"
 )
 
 type thumbnailMsg struct {
@@ -134,11 +135,11 @@ func (m preview) refresh() (tea.Model, tea.Cmd) {
 func (m preview) View() string {
 	marker := fmt.Sprintf("\x1b[0;0;0;%dm", m.revision)
 	if m.height > 0 && m.height < 5 {
-		return marker + previewHelp
+		return marker + i18n.T("tui.preview_help")
 	}
 	text := m.text
 	if m.image == nil {
-		text = previewLoading
+		text = i18n.T("tui.preview_loading")
 	}
-	return marker + previewTitle + "\n" + previewHelp + "\n\n" + text
+	return marker + i18n.T("tui.preview_title") + "\n" + i18n.T("tui.preview_help") + "\n\n" + text
 }

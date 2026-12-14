@@ -8,6 +8,8 @@ import (
 
 	"github.com/charmbracelet/lipgloss"
 	"github.com/charmbracelet/x/ansi"
+
+	"github.com/kaset-player/kaset/internal/i18n"
 )
 
 var (
@@ -16,8 +18,6 @@ var (
 	selected = lipgloss.NewStyle().Foreground(lipgloss.AdaptiveColor{Light: "17", Dark: "231"}).
 			Background(lipgloss.AdaptiveColor{Light: "153", Dark: "24"}).Bold(true)
 )
-
-var dashboardTabs = [...]string{"Ara", "Kütüphane", "Playlistler", "Kuyruk", "İndirmeler", roomTabLabel, "Ayarlar"}
 
 func (m *dashboard) View() string {
 	th := m.activeTheme()
@@ -85,19 +85,19 @@ func (m *dashboard) sectionLine() string {
 	query := terminalLine(m.query)
 	switch {
 	case m.help:
-		return accent.Render("Klavye kısayolları")
+		return accent.Render(i18n.T("tui.help_title"))
 	case m.tab == searchTab && m.edit:
-		return accent.Render("Ara › ") + query + accent.Render(inputCursor())
+		return accent.Render(i18n.T("tui.search_prefix")) + query + accent.Render(inputCursor())
 	case m.tab == searchTab && query != "":
-		return accent.Render("Ara › ") + query
+		return accent.Render(i18n.T("tui.search_prefix")) + query
 	case m.tab == roomTab && m.room.name != "":
-		role := roomMemberRole
+		role := i18n.T("tui.room_member_role")
 		if m.room.state.Owner {
-			role = roomOwnerRole
+			role = i18n.T("tui.room_owner_role")
 		}
 		label := terminalLine(m.room.name) + " · " + role
 		if m.room.showMembers {
-			label += " · " + roomMembersLabel
+			label += " · " + i18n.T("tui.room_members_label")
 		}
 		return accent.Render(label)
 	case m.tab == roomTab && m.room.server != "":
@@ -112,7 +112,7 @@ func (m *dashboard) sectionLine() string {
 	case m.playlist != "":
 		return accent.Render(terminalLine(m.playlist))
 	default:
-		return accent.Render(dashboardTabs[m.tab])
+		return accent.Render(dashboardTabName(m.tab))
 	}
 }
 
@@ -173,18 +173,18 @@ func (m *dashboard) displayRows() []string {
 		return m.roomRows()
 	case m.tab == playlistTab && m.playlist == "":
 		for _, p := range m.playlists {
-			row := fmt.Sprintf("%s  ·  %d şarkı", p.Name, p.Count)
+			row := i18n.T("tui.playlist_tracks", p.Name, p.Count)
 			if p.Offline {
-				row += "  ·  Çevrimdışı"
+				row += i18n.T("tui.playlist_offline")
 			} else {
-				row += playlistStreamingLabel
+				row += i18n.T("tui.playlist_streaming")
 			}
 			rows = append(rows, row)
 		}
 		return m.accountPlaylistRows(rows)
 	case m.tab == downloadTab:
 		for _, j := range m.jobs {
-			rows = append(rows, j.state+"  ·  "+j.title)
+			rows = append(rows, j.label()+"  ·  "+j.title)
 		}
 	case m.tab == settingsTab:
 		return m.settingsRows()
@@ -207,31 +207,31 @@ func (m *dashboard) emptyLabel() string {
 			return ""
 		}
 		if m.query != "" && !m.edit {
-			return "Sonuç bulunamadı."
+			return i18n.T("tui.search_no_results")
 		}
 		if !m.edit {
-			return "Aramak için / tuşuna bas, ardından şarkı veya sanatçı adı yazıp Enter’a bas."
+			return i18n.T("tui.search_hint_idle")
 		}
-		return "Şarkı veya sanatçı adı yazıp Enter’a bas."
+		return i18n.T("tui.search_hint_edit")
 	case libraryTab:
-		return "İndirilen ve yerel şarkılar burada görünür. F ile yerel klasör ekle."
+		return i18n.T("tui.library_empty")
 	case playlistTab:
 		if m.playlist != "" {
-			return "Bu playlist boş."
+			return i18n.T("tui.playlist_empty")
 		}
-		return playlistEmptyLabel
+		return i18n.T("tui.playlist_empty_list")
 	case queueTab:
-		return "Çalmak için bir şarkı seç."
+		return i18n.T("tui.queue_empty")
 	case roomTab:
 		if m.room.cancel != nil {
-			return roomEmptyQueue
+			return i18n.T("tui.room_empty_queue")
 		}
 		if m.room.server != "" {
-			return roomEmptyLobby
+			return i18n.T("tui.room_empty_lobby")
 		}
-		return roomNoSavedServers
+		return i18n.T("tui.room_no_saved_servers")
 	default:
-		return "İndirmek için bir sonuç seçip d tuşuna bas."
+		return i18n.T("tui.downloads_empty")
 	}
 }
 
@@ -241,7 +241,7 @@ func (m *dashboard) statusLine() string {
 		input := terminalLine(m.input)
 		if m.promptSecret && input != "" {
 			input = "••••••••"
-		} else if m.prompt == roomServerPrompt {
+		} else if m.prompt == i18n.T("tui.room_server_prompt") {
 			if address, _, hasToken := strings.Cut(input, "#"); hasToken {
 				input = address + "#••••••••"
 			}
@@ -250,12 +250,12 @@ func (m *dashboard) statusLine() string {
 	case m.room.playlistStatus != "":
 		return terminalLine(m.room.playlistStatus)
 	case m.tab == roomTab:
-		if m.room.cancel != nil && m.room.state.Gate != nil && !strings.HasPrefix(m.room.status, "Harici bağlantı bekliyor") {
+		if m.room.cancel != nil && m.room.state.Gate != nil && !m.roomExternalWaiting() {
 			gate := m.room.state.Gate
-			return muted.Render(roomEventsLabel+" · ") + fmt.Sprintf(roomGateWaiting, gate.Ready, gate.Total, int(math.Ceil(gate.ExpiresIn)))
+			return muted.Render(i18n.T("tui.room_events_label")+" · ") + i18n.T("tui.room_gate_waiting", gate.Ready, gate.Total, int(math.Ceil(gate.ExpiresIn)))
 		}
 		if m.room.cancel != nil && m.room.status != "" {
-			return muted.Render(roomEventsLabel+" · ") + terminalLine(m.room.status)
+			return muted.Render(i18n.T("tui.room_events_label")+" · ") + terminalLine(m.room.status)
 		}
 		if m.room.status != "" {
 			return terminalLine(m.room.status)
@@ -285,31 +285,31 @@ func (m *dashboard) updateStatusLine() string {
 func (m *dashboard) shortcutLine() string {
 	switch {
 	case m.help:
-		return muted.Render("Esc Kapat · ↑/↓ Kaydır")
+		return muted.Render(i18n.T("tui.help_footer"))
 	case m.tab == roomTab:
 		if m.room.cancel != nil {
-			return muted.Render(videoShortcut+" · ") + m.roomShortcutLine()
+			return muted.Render(i18n.T("tui.video_shortcut")+" · ") + m.roomShortcutLine()
 		}
 		return m.roomShortcutLine()
 	case m.edit:
-		return muted.Render("Enter Ara    Esc Kısayollara dön")
+		return muted.Render(i18n.T("tui.search_edit_footer"))
 	case m.tab == playlistTab && m.playlist == "" && m.accountEnabled:
 		if m.room.cancel != nil {
-			return muted.Render(accountPlaylistListKeys + roomBrowseShortcuts)
+			return muted.Render(i18n.T("tui.account_playlist_list_keys") + i18n.T("tui.room_browse_shortcuts"))
 		}
-		return muted.Render(accountPlaylistListKeys + playlistListShortcuts)
+		return muted.Render(i18n.T("tui.account_playlist_list_keys") + i18n.T("tui.playlist_list_shortcuts"))
 	case m.tab == playlistTab && m.accountPlaylistID != "" && m.room.cancel == nil:
-		return muted.Render(accountPlaylistTrackKeys)
+		return muted.Render(i18n.T("tui.account_playlist_track_keys"))
 	case m.tab == playlistTab && m.playlist == "" && m.room.cancel == nil:
-		return muted.Render(playlistListShortcuts)
+		return muted.Render(i18n.T("tui.playlist_list_shortcuts"))
 	case m.tab == playlistTab && m.playlist != "" && m.room.cancel != nil:
-		return muted.Render(roomOpenPlaylistShortcuts)
+		return muted.Render(i18n.T("tui.room_open_playlist_shortcuts"))
 	case m.room.cancel != nil && (m.tab == searchTab || m.tab == libraryTab || m.tab == playlistTab):
-		return muted.Render(roomBrowseShortcuts)
+		return muted.Render(i18n.T("tui.room_browse_shortcuts"))
 	case m.tab == settingsTab:
-		return muted.Render("Enter Temayı değiştir    1–7 Sekmeler    ? Yardım    q Çık")
+		return muted.Render(i18n.T("tui.settings_footer"))
 	default:
-		return muted.Render("/ Ara    Enter Çal    v Video    d İndir    ? Yardım    q Çık")
+		return muted.Render(i18n.T("tui.main_footer"))
 	}
 }
 
@@ -322,22 +322,26 @@ func (m *dashboard) playerLine(width int) string {
 	}
 	title := terminalLine(track.Title)
 	if title == "" {
-		title = "Çalan şarkı yok"
+		title = i18n.T("tui.nothing_playing")
 	} else if paused {
 		title = accent.Render("Ⅱ") + " " + title
 	} else {
 		title = accent.Render("▶") + " " + title
 	}
-	right := fmt.Sprintf("Ses %d%%", m.volume)
+	right := i18n.T("tui.volume", m.volume)
 	if track.Title != "" && width >= 32 {
 		right = timeLabel(position) + " / " + timeLabel(track.Duration) + "   " + right
 	}
 	if width >= 73 {
 		if m.shuffled && m.room.cancel == nil {
-			right += "   Karışık"
+			right += "   " + i18n.T("tui.shuffle_label")
 		}
 		if m.repeat != 0 && m.room.cancel == nil {
-			right += "   Tekrar " + [...]string{"", "Bir", "Tümü"}[m.repeat]
+			repeatMode := i18n.T("tui.repeat_one")
+			if m.repeat == 2 {
+				repeatMode = i18n.T("tui.repeat_all")
+			}
+			right += "   " + i18n.T("tui.repeat_label", repeatMode)
 		}
 		if track.Duration > 0 {
 			const segments = 8

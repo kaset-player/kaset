@@ -3,13 +3,13 @@ package tui
 import (
 	"context"
 	"errors"
-	"fmt"
 	"strings"
 	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
 
 	"github.com/kaset-player/kaset/internal/app"
+	"github.com/kaset-player/kaset/internal/i18n"
 	"github.com/kaset-player/kaset/internal/library"
 	"github.com/kaset-player/kaset/internal/player"
 	"github.com/kaset-player/kaset/internal/youtube"
@@ -117,14 +117,42 @@ type (
 		notice app.UpdateNotice
 		ok     bool
 	}
-	job struct {
-		id, title, state string
+	jobStatus int
+	job       struct {
+		id, title string
+		status    jobStatus
+		detail    string
 	}
 )
 
+const (
+	jobQueued jobStatus = iota
+	jobRunning
+	jobDone
+	jobFailed
+)
+
+func (j job) label() string {
+	switch j.status {
+	case jobRunning:
+		if j.detail != "" {
+			return i18n.T("tui.job_downloading_progress", j.detail)
+		}
+		return i18n.T("tui.job_downloading")
+	case jobDone:
+		return i18n.T("tui.job_done")
+	case jobFailed:
+		return i18n.T("tui.job_failed", j.detail)
+	default:
+		return i18n.T("tui.job_queued")
+	}
+}
+
 type jobMsg struct {
-	id, state string
-	done      bool
+	id     string
+	status jobStatus
+	detail string
+	done   bool
 }
 
 // Run opens the main terminal interface.
@@ -214,7 +242,8 @@ func (m *dashboard) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			} else {
 				firstConnection := !m.room.connected
 				m.room.list, m.room.connected = msg.list, true
-				if m.room.status == roomLoading {
+				if m.room.loadingList {
+					m.room.loadingList = false
 					m.room.status = ""
 				}
 				if m.tab == roomTab {
@@ -244,7 +273,8 @@ func (m *dashboard) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			if m.tab == roomTab {
 				m.cursor = min(m.cursor, max(0, m.rowCount()-1))
 			}
-			if m.room.status == roomConnecting || strings.HasPrefix(m.room.status, "Parça: ") {
+			if m.room.connecting || strings.HasPrefix(m.room.status, i18n.T("app.room_track_playing", "")) {
+				m.room.connecting = false
 				m.room.status = ""
 			}
 			if !m.room.peerWarned && m.svc != nil {
@@ -268,18 +298,20 @@ func (m *dashboard) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			}
 		}
 	case roomPlaylistProgress:
-		if m.room.playlistOperation == msg.operation && m.room.playlistStatus != roomPlaylistCanceling {
-			m.room.playlistStatus = roomPlaylistSubmitting
+		if m.room.playlistOperation == msg.operation && !m.room.playlistCanceling {
+			m.room.playlistResolving = false
+			m.room.playlistStatus = i18n.T("tui.room_playlist_submitting")
 			if msg.authenticated {
-				m.room.playlistStatus = roomPrivatePlaylistSubmitting
+				m.room.playlistStatus = i18n.T("tui.room_private_playlist_submitting")
 			}
 		}
 	case roomPlaylistResult:
 		if m.room.playlistOperation == msg.operation {
 			m.room.playlistOperation, m.room.playlistStatus = nil, ""
+			m.room.playlistResolving, m.room.playlistCanceling = false, false
 			m.updateRoomQueue(msg.result)
 			if msg.result.err == nil && msg.authenticated {
-				m.room.status = roomPrivatePlaylistAdded
+				m.room.status = i18n.T("tui.room_private_playlist_added")
 				if m.tab != roomTab {
 					m.status = m.room.status
 				}
@@ -293,7 +325,7 @@ func (m *dashboard) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 	case roomFeedback:
 		if msg.id == m.room.id && m.room.cancel != nil {
-			if !strings.HasPrefix(msg.text, "Parça: ") {
+			if !strings.HasPrefix(msg.text, i18n.T("app.room_track_playing", "")) {
 				m.room.status = msg.text
 			}
 		}
@@ -304,7 +336,7 @@ func (m *dashboard) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				m.room.status = msg.err.Error()
 				if msg.creation != nil && errors.Is(msg.err, app.ErrCreationKeyRequired) &&
 					m.tab == roomTab && m.promptAction == nil {
-					m.prompt, m.input, m.promptSecret = roomCreationKeyPrompt, "", true
+					m.prompt, m.input, m.promptSecret = i18n.T("tui.room_creation_key_prompt"), "", true
 					m.promptAction = func(key string) tea.Cmd {
 						if key == "" {
 							return nil
@@ -320,7 +352,7 @@ func (m *dashboard) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.accountEnabled, m.accountBusy, m.accountLists = msg.catalog.Enabled, false, msg.catalog.Lists
 		m.accountStatus = ""
 		if msg.err != nil {
-			m.accountStatus = accountPlaylistUnavailable
+			m.accountStatus = i18n.T("tui.account_playlist_unavailable")
 		}
 		if m.tab == playlistTab && m.playlist == "" {
 			m.cursor = min(m.cursor, max(0, m.rowCount()-1))
@@ -329,7 +361,7 @@ func (m *dashboard) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if m.tab == playlistTab && msg.id == m.accountPlaylistID {
 			m.status = ""
 			if msg.err != nil {
-				m.status = accountPlaylistUnavailable
+				m.status = i18n.T("tui.account_playlist_unavailable")
 			} else {
 				m.tracks = msg.rows
 				return m, m.preview()
@@ -404,7 +436,7 @@ func (m *dashboard) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case handoffFailedMsg:
 		if msg.handoffID == m.handoffID {
 			m.handoffCancel = nil
-			m.status = "Video geçişi açılamadı; mevcut oynatma sürüyor."
+			m.status = i18n.T("tui.video_handoff_failed")
 		}
 	case endedMsg:
 		if msg.id == m.playID {
@@ -453,7 +485,8 @@ func (m *dashboard) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case jobMsg:
 		for i, j := range m.jobs {
 			if j.id == msg.id {
-				m.jobs[i].state = msg.state
+				m.jobs[i].status = msg.status
+				m.jobs[i].detail = msg.detail
 				break
 			}
 		}
@@ -464,14 +497,14 @@ func (m *dashboard) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if msg.err != nil {
 			m.status = msg.err.Error()
 		} else {
-			m.status = "Playlist güncellendi."
+			m.status = i18n.T("tui.playlist_updated")
 			return m, m.loadTab()
 		}
 	case localScanMsg:
 		if msg.err != nil {
 			m.status = msg.err.Error()
 		} else {
-			m.status = fmt.Sprintf("Yerel tarama: %d yeni, %d güncellendi, %d atlandı, %d kayıp.",
+			m.status = i18n.T("tui.local_scan_done",
 				msg.summary.Added, msg.summary.Updated, msg.summary.Skipped, msg.summary.Missing)
 			return m, m.loadTab()
 		}
@@ -514,9 +547,11 @@ func (m *dashboard) key(key tea.KeyMsg) tea.Cmd {
 		}
 		return nil
 	}
-	if k == "esc" && m.room.playlistOperation != nil && m.room.playlistStatus == roomPlaylistResolving {
+	if k == "esc" && m.room.playlistOperation != nil && m.room.playlistResolving {
 		m.room.playlistOperation.cancel()
-		m.room.playlistStatus = roomPlaylistCanceling
+		m.room.playlistResolving = false
+		m.room.playlistCanceling = true
+		m.room.playlistStatus = i18n.T("tui.room_playlist_canceling")
 		return nil
 	}
 	if m.edit {
@@ -527,7 +562,7 @@ func (m *dashboard) key(key tea.KeyMsg) tea.Cmd {
 			query := strings.TrimSpace(m.query)
 			m.edit = false
 			if query != "" {
-				m.status = "Aranıyor…"
+				m.status = i18n.T("tui.searching")
 				return func() tea.Msg {
 					rows, err := m.svc.Search(m.ctx, query, 0)
 					return rowsMsg{tab: searchTab, rows: rows, err: err}
@@ -600,7 +635,7 @@ func (m *dashboard) key(key tea.KeyMsg) tea.Cmd {
 		return m.preview()
 	case "c":
 		if m.tab == playlistTab && m.playlist == "" {
-			m.prompt, m.input = playlistNamePrompt, ""
+			m.prompt, m.input = i18n.T("tui.playlist_name_prompt"), ""
 			m.promptAction = func(name string) tea.Cmd {
 				if name == "" {
 					return nil
@@ -610,12 +645,12 @@ func (m *dashboard) key(key tea.KeyMsg) tea.Cmd {
 		}
 	case "F":
 		if m.tab == libraryTab {
-			m.prompt, m.input = localFolderPrompt, ""
+			m.prompt, m.input = i18n.T("tui.local_folder_prompt"), ""
 			m.promptAction = func(dir string) tea.Cmd {
 				if dir == "" {
 					return nil
 				}
-				m.status = localScanningStatus
+				m.status = i18n.T("tui.local_scanning")
 				return func() tea.Msg {
 					if _, err := m.svc.AddLocalFolder(m.ctx, dir); err != nil {
 						return localScanMsg{err: err}
@@ -627,7 +662,7 @@ func (m *dashboard) key(key tea.KeyMsg) tea.Cmd {
 		}
 	case "S":
 		if m.tab == libraryTab {
-			m.status = localScanningStatus
+			m.status = i18n.T("tui.local_scanning")
 			return func() tea.Msg {
 				summary, err := m.svc.ScanLocalFolders(m.ctx)
 				return localScanMsg{summary: summary, err: err}
@@ -639,7 +674,7 @@ func (m *dashboard) key(key tea.KeyMsg) tea.Cmd {
 			return m.loadTab()
 		}
 		if m.room.cancel != nil {
-			m.status = roomLocalBlocked
+			m.status = i18n.T("tui.room_local_blocked")
 			return nil
 		}
 		parts := m.visibleTracks()
@@ -650,7 +685,7 @@ func (m *dashboard) key(key tea.KeyMsg) tea.Cmd {
 		}
 	case "a":
 		if track, ok := m.selection(); ok {
-			m.prompt, m.input = "Playlist adı", ""
+			m.prompt, m.input = i18n.T("tui.playlist_add_prompt"), ""
 			m.promptAction = func(name string) tea.Cmd {
 				if name == "" {
 					return nil
@@ -663,9 +698,9 @@ func (m *dashboard) key(key tea.KeyMsg) tea.Cmd {
 	case "x":
 		if track, ok := m.selection(); ok && m.tab == playlistTab && m.playlist != "" {
 			name := m.playlist
-			m.prompt, m.input = "Playlist'ten çıkarmak için e yaz", ""
+			m.prompt, m.input = i18n.T("tui.playlist_remove_prompt"), ""
 			m.promptAction = func(answer string) tea.Cmd {
-				if answer != "e" {
+				if !strings.EqualFold(answer, "y") {
 					return nil
 				}
 				return func() tea.Msg {
@@ -679,7 +714,7 @@ func (m *dashboard) key(key tea.KeyMsg) tea.Cmd {
 			name = m.playlists[m.cursor].Name
 		}
 		if name != "" {
-			m.status = "Offline şarkılar hazırlanıyor…"
+			m.status = i18n.T("tui.offline_preparing")
 			return func() tea.Msg {
 				return playlistChanged{m.svc.SetPlaylistOffline(m.ctx, name, true)}
 			}
@@ -842,9 +877,9 @@ func (m *dashboard) start(track youtube.Result) tea.Cmd {
 
 func (m *dashboard) toggleVideo() tea.Cmd {
 	m.showVideo = !m.showVideo
-	label := videoDisabled
+	label := i18n.T("tui.video_disabled")
 	if m.showVideo {
-		label = videoEnabled
+		label = i18n.T("tui.video_enabled")
 	}
 	if m.room.video != nil {
 		select {
@@ -883,9 +918,9 @@ func (m *dashboard) handoffVideo(track youtube.Result) tea.Cmd {
 	oldPlaying := m.playing
 	targetVideo, startPos, volume, paused := m.showVideo, m.position, m.volume, m.paused
 	if targetVideo {
-		m.status = "Video hazırlanıyor…"
+		m.status = i18n.T("tui.video_preparing")
 	} else {
-		m.status = "Ses moduna geçiliyor…"
+		m.status = i18n.T("tui.audio_switching")
 	}
 	return func() tea.Msg {
 		defer cancel()
@@ -931,7 +966,7 @@ func (m *dashboard) startTrackAt(track youtube.Result, position float64, paused 
 	m.playID = m.playSeq
 	id, volume := m.playID, m.volume
 	mode := app.PlaybackMode{Video: m.showVideo, Position: position, Paused: paused}
-	m.current, m.playing, m.status, m.paused, m.position = track, nil, "Oynatma başlatılıyor…", paused, position
+	m.current, m.playing, m.status, m.paused, m.position = track, nil, i18n.T("tui.playback_starting"), paused, position
 	return func() tea.Msg {
 		defer cancel()
 		p, err := m.svc.StartPlaybackAt(ctx, track.ID, volume, mode)
@@ -959,19 +994,19 @@ func (m *dashboard) control(fn func(context.Context, *app.Playback) error) tea.C
 func (m *dashboard) enqueueDownload(track youtube.Result) {
 	for i, j := range m.jobs {
 		if j.id == track.ID {
-			if strings.HasPrefix(j.state, "Hata") {
-				m.jobs[i].state = "Kuyrukta"
+			if j.status == jobFailed {
+				m.jobs[i].status, m.jobs[i].detail = jobQueued, ""
 			}
 			return
 		}
 	}
-	m.jobs = append(m.jobs, job{track.ID, track.Title, "Kuyrukta"})
+	m.jobs = append(m.jobs, job{id: track.ID, title: track.Title, status: jobQueued})
 }
 
 func (m *dashboard) startJobs() tea.Cmd {
 	active := 0
 	for _, j := range m.jobs {
-		if strings.HasPrefix(j.state, "İndiriliyor") {
+		if j.status == jobRunning {
 			active++
 		}
 	}
@@ -980,20 +1015,20 @@ func (m *dashboard) startJobs() tea.Cmd {
 		if active >= m.prefs.MaxDownloads {
 			break
 		}
-		if j.state != "Kuyrukta" {
+		if j.status != jobQueued {
 			continue
 		}
 		active++
-		m.jobs[i].state = "İndiriliyor…"
+		m.jobs[i].status, m.jobs[i].detail = jobRunning, ""
 		id := j.id
 		cmds = append(cmds, func() tea.Msg {
 			_, err := m.svc.DownloadProgress(m.ctx, id, "", func(progress string) {
-				m.send(jobMsg{id, "İndiriliyor " + progress, false})
+				m.send(jobMsg{id: id, status: jobRunning, detail: progress})
 			})
 			if err != nil {
-				return jobMsg{id, "Hata · " + err.Error(), true}
+				return jobMsg{id: id, status: jobFailed, detail: err.Error(), done: true}
 			}
-			return jobMsg{id, "İndirildi", true}
+			return jobMsg{id: id, status: jobDone, done: true}
 		})
 	}
 	return tea.Batch(cmds...)

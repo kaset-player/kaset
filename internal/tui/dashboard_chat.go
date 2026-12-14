@@ -8,6 +8,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/kaset-player/kaset/internal/app"
+	"github.com/kaset-player/kaset/internal/i18n"
 )
 
 type roomChatResult struct {
@@ -44,7 +45,7 @@ func (m *dashboard) chatKey(key string) (tea.Cmd, bool) {
 	switch key {
 	case "t", "m":
 		if !m.room.state.SupportsChat() {
-			m.room.status = roomChatUpgrade
+			m.room.status = i18n.T("tui.room_chat_upgrade")
 			return nil, true
 		}
 		m.room.chatOpen = key == "m" || !m.room.chatOpen
@@ -53,7 +54,7 @@ func (m *dashboard) chatKey(key string) (tea.Cmd, bool) {
 			m.room.chatRead = m.room.chatLatest
 		}
 		if key == "m" {
-			m.prompt, m.input = roomChatPrompt, ""
+			m.prompt, m.input = i18n.T("tui.room_chat_prompt"), ""
 			m.promptAction = m.sendRoomChat
 		}
 		return nil, true
@@ -85,18 +86,18 @@ func (m *dashboard) sendRoomChat(text string) tea.Cmd {
 }
 
 func (m *dashboard) chatHeading() string {
-	label := roomChatLabel
+	label := i18n.T("tui.room_chat_label")
 	if unread := m.room.chatLatest - m.room.chatRead; unread != 0 {
 		label += fmt.Sprintf(" (%d)", unread)
 	}
 	if m.showChat() {
-		return accent.Render(label) + muted.Render(roomChatClose)
+		return accent.Render(label) + muted.Render(i18n.T("tui.room_chat_close"))
 	}
-	return muted.Render(label + roomChatOpen)
+	return muted.Render(label + i18n.T("tui.room_chat_open"))
 }
 
 func (m *dashboard) composingChat() bool {
-	return m.showChat() && m.promptAction != nil && m.prompt == roomChatPrompt
+	return m.showChat() && m.promptAction != nil && m.prompt == i18n.T("tui.room_chat_prompt")
 }
 
 func (m *dashboard) chatPanel(width, capacity int, fixed bool) []string {
@@ -107,14 +108,15 @@ func (m *dashboard) chatPanel(width, capacity int, fixed bool) []string {
 	if !m.showChat() || capacity == 1 {
 		return lines
 	}
-	keys := muted.Render(roomChatKeys)
-	input := muted.Render(roomChatInput)
+	chatInput := i18n.T("tui.room_chat_input")
+	keys := muted.Render(i18n.T("tui.room_chat_keys"))
+	input := muted.Render(chatInput)
 	if m.composingChat() {
-		keys = muted.Render(roomChatComposeKeys)
+		keys = muted.Render(i18n.T("tui.room_chat_compose_keys"))
 		text := terminalLine(m.input)
 		length := ansi.StringWidth(text)
-		available := max(0, width-ansi.StringWidth(roomChatInput)-1)
-		input = accent.Render(roomChatInput) + ansi.Cut(text, max(0, length-available), length) + inputCursor()
+		available := max(0, width-ansi.StringWidth(chatInput)-1)
+		input = accent.Render(chatInput) + ansi.Cut(text, max(0, length-available), length) + inputCursor()
 	}
 	footer := []string{keys, input}
 	if m.room.chatStatus != "" {
@@ -133,7 +135,7 @@ func (m *dashboard) chatLines(width, capacity int) []string {
 		return nil
 	}
 	if len(m.room.state.Chat) == 0 {
-		return []string{muted.Render(roomChatEmpty)}
+		return []string{muted.Render(i18n.T("tui.room_chat_empty"))}
 	}
 	lines := m.wrappedChat(width)
 	end := len(lines) - min(m.room.chatScroll, len(lines)-1)

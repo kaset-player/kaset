@@ -6,6 +6,7 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 
+	"github.com/kaset-player/kaset/internal/i18n"
 	"github.com/kaset-player/kaset/internal/youtube"
 )
 
@@ -31,7 +32,8 @@ func (m *dashboard) queueRoomPlaylist(input string, after *string) tea.Cmd {
 	ctx, cancel := context.WithCancel(m.room.ctx)
 	operation := &roomPlaylistOperation{cancel: cancel}
 	m.room.playlistOperation = operation
-	m.room.playlistStatus = roomPlaylistResolving
+	m.room.playlistResolving = true
+	m.room.playlistStatus = i18n.T("tui.room_playlist_resolving")
 	id, invite, send := m.room.id, m.room.invite, m.send
 	return func() tea.Msg {
 		defer cancel()
@@ -52,11 +54,11 @@ func (m *dashboard) updateRoomQueue(msg roomQueueResult) {
 	}
 	switch {
 	case errors.Is(msg.err, context.Canceled):
-		m.room.status = roomPlaylistCanceled
+		m.room.status = i18n.T("tui.room_playlist_canceled")
 	case msg.err != nil:
 		m.room.status = msg.err.Error()
 	default:
-		m.room.status = roomAdded
+		m.room.status = i18n.T("tui.room_added")
 		if m.room.insertAfter == msg.after {
 			m.room.insertAfter = nil
 		}

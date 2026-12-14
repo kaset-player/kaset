@@ -25,10 +25,11 @@ func (m *dashboard) renderHeader(width, height int) (string, []tabHitSpan) {
 	if m.useWideNav(width, height) {
 		return th.Accent.Render("kaset") + "  " + th.Muted.Render("·") + "  " + m.sectionLine(), nil
 	}
-	tabs := make([]string, 0, len(dashboardTabs))
-	spans := make([]tabHitSpan, 0, len(dashboardTabs))
+	tabNames := dashboardTabNames()
+	tabs := make([]string, 0, len(tabNames))
+	spans := make([]tabHitSpan, 0, len(tabNames))
 	col := ansi.StringWidth("kaset  ")
-	for i, name := range dashboardTabs {
+	for i, name := range tabNames {
 		raw := fmt.Sprintf("%d %s", i+1, name)
 		if width < 86 && i != m.tab {
 			raw = fmt.Sprint(i + 1)
@@ -63,11 +64,12 @@ func (m *dashboard) renderWideBody(width, capacity, chatWidth int) []string {
 	// Leave 1 column of right-edge margin so wide emojis or cover art never trigger terminal line-wrap.
 	centerWidth := max(20, width-navColumnWidth-4)
 
+	tabNames := dashboardTabNames()
 	nav := make([]string, capacity)
 	for i := 0; i < capacity; i++ {
-		if i < len(dashboardTabs) {
+		if i < len(tabNames) {
 			prefix := "  "
-			label := fmt.Sprintf("%d %s", i+1, dashboardTabs[i])
+			label := fmt.Sprintf("%d %s", i+1, tabNames[i])
 			if i == m.tab {
 				if th.NoColor {
 					prefix = "> "

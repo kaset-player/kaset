@@ -1,44 +1,50 @@
 package tui
 
+import "github.com/kaset-player/kaset/internal/i18n"
+
 func (m *dashboard) helpRows() []string {
 	if m.tab == roomTab && m.room.cancel != nil {
-		rows := []string{roomHelpNavigation, videoHelp, roomHelpExternal}
+		rows := []string{
+			i18n.T("tui.room_help_navigation"),
+			i18n.T("tui.video_help"),
+			i18n.T("tui.room_help_external"),
+		}
 		if m.room.state.SupportsChat() {
-			rows = append(rows, roomChatHelp, roomHelpChatHistory)
+			rows = append(rows, i18n.T("tui.room_chat_help"), i18n.T("tui.room_help_chat_history"))
 		}
 		if m.canControlRoom() {
-			rows = append(rows, roomHelpPlayback, roomHelpTracks, roomHelpQueueEdit)
+			rows = append(rows, i18n.T("tui.room_help_playback"), i18n.T("tui.room_help_tracks"), i18n.T("tui.room_help_queue_edit"))
 		}
 		if m.room.state.Owner || m.room.state.CanAppend {
-			rows = append(rows, roomHelpAdd, roomHelpInsert)
+			rows = append(rows, i18n.T("tui.room_help_add"), i18n.T("tui.room_help_insert"))
 		}
 		if m.room.state.Owner {
-			rows = append(rows, roomHelpKick)
+			rows = append(rows, i18n.T("tui.room_help_kick"))
 		}
 		return rows
 	}
 	if m.tab == settingsTab {
 		return []string{
-			"Ayarlar sekmesi",
-			"↑/↓ veya j/k  Ayar seç   Enter  Temayı değiştir",
-			"1–7  Sekmeler   ? veya Esc  Yardımı kapat   q  Çık",
+			i18n.T("tui.help_settings_title"),
+			i18n.T("tui.help_settings_keys"),
+			i18n.T("tui.help_settings_nav"),
 		}
 	}
 	return []string{
-		videoHelp,
-		"1–7  Sekmeler      /  Ara        j/k veya ↑/↓  Gezin",
-		"Enter  Çal         Space  Duraklat / devam",
-		"n/p  Sonraki / önceki   ←/→  Sar   +/−  Ses",
-		"s  Karıştır   r  Tekrar   d  İndir",
-		localLibraryHelp,
-		"a  Playlist’e ekle   x  Çıkar   o  Offline yap",
-		"c  Playlist oluştur   e  Seçili şarkıyı odaya ekle",
-		"E  Açık playlist’i odaya ekle",
-		"a  Oda kuyruğuna araya ekle   i  Ekleme yerini işaretle",
-		"u  Oda üyeleri   x  Seçili üyeyi veya şarkıyı çıkar",
-		"z  Oda kuyruğunu temizle",
-		roomChatHelp,
-		"Fare: tıklayarak seç, tekerlekle kaydır, çubuğa tıkla sar",
-		"Esc veya ?  Yardımı kapat   q  Çık",
+		i18n.T("tui.video_help"),
+		i18n.T("tui.help_nav"),
+		i18n.T("tui.help_play"),
+		i18n.T("tui.help_seek"),
+		i18n.T("tui.help_modes"),
+		i18n.T("tui.local_library_help"),
+		i18n.T("tui.help_playlist"),
+		i18n.T("tui.help_room_add"),
+		i18n.T("tui.help_room_playlist"),
+		i18n.T("tui.help_room_insert"),
+		i18n.T("tui.help_room_members"),
+		i18n.T("tui.help_room_clear"),
+		i18n.T("tui.room_chat_help"),
+		i18n.T("tui.help_mouse"),
+		i18n.T("tui.help_close"),
 	}
 }

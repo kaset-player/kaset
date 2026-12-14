@@ -4,6 +4,7 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 
 	"github.com/kaset-player/kaset/internal/app"
+	"github.com/kaset-player/kaset/internal/i18n"
 	"github.com/kaset-player/kaset/internal/youtube"
 )
 
@@ -24,7 +25,7 @@ func (m *dashboard) loadAccountCatalog(refresh bool) tea.Cmd {
 	}
 	m.accountBusy = true
 	if refresh {
-		m.accountStatus = accountPlaylistLoading
+		m.accountStatus = i18n.T("tui.account_playlist_loading")
 	}
 	return func() tea.Msg {
 		catalog, err := m.svc.AccountPlaylists(m.ctx, refresh)
@@ -42,7 +43,7 @@ func (m *dashboard) accountSelection() (youtube.AccountPlaylist, bool) {
 
 func (m *dashboard) openAccountPlaylist(list youtube.AccountPlaylist) tea.Cmd {
 	m.playlist, m.accountPlaylistID, m.tracks, m.cursor = list.Title, list.ID, nil, 0
-	m.status = accountPlaylistLoading
+	m.status = i18n.T("tui.account_playlist_loading")
 	return func() tea.Msg {
 		rows, err := m.svc.AccountPlaylistTracks(m.ctx, list.ID)
 		return accountTracksMsg{list.ID, rows, err}
@@ -81,11 +82,11 @@ func (m *dashboard) accountPlaylistRows(rows []string) []string {
 	if !m.accountEnabled {
 		return rows
 	}
-	label := accountPlaylistSection
+	label := i18n.T("tui.account_playlist_section")
 	if m.accountStatus != "" {
 		label += " · " + m.accountStatus
 	} else if len(m.accountLists) == 0 {
-		label += " · " + accountPlaylistRefresh
+		label += " · " + i18n.T("tui.account_playlist_refresh")
 	}
 	rows = append(rows, label)
 	for _, list := range m.accountLists {

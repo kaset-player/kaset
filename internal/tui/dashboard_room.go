@@ -10,6 +10,7 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 
 	"github.com/kaset-player/kaset/internal/app"
+	"github.com/kaset-player/kaset/internal/i18n"
 	"github.com/kaset-player/kaset/internal/youtube"
 )
 
@@ -17,6 +18,10 @@ type listeningRoom struct {
 	showMembers       bool
 	playlistOperation *roomPlaylistOperation
 	playlistStatus    string
+	playlistResolving bool
+	playlistCanceling bool
+	loadingList       bool
+	connecting        bool
 	chatOpen          bool
 	chatStatus        string
 	chatScroll        int
@@ -122,7 +127,7 @@ func (m *dashboard) roomKey(key string) (tea.Cmd, bool) {
 				if !entry.Locked {
 					return m.enterListedRoom(entry, ""), true
 				}
-				m.prompt, m.input, m.promptSecret = roomPasswordPrompt, "", true
+				m.prompt, m.input, m.promptSecret = i18n.T("tui.room_password_prompt"), "", true
 				m.promptAction = func(password string) tea.Cmd { return m.enterListedRoom(entry, password) }
 			}
 			return nil, true
@@ -133,7 +138,7 @@ func (m *dashboard) roomKey(key string) (tea.Cmd, bool) {
 			}
 			if m.room.cancel != nil && !m.room.showMembers {
 				if after, ok := m.roomInsertionPoint(); ok {
-					m.prompt, m.input = roomInsertPrompt, ""
+					m.prompt, m.input = i18n.T("tui.room_insert_prompt"), ""
 					m.promptAction = func(input string) tea.Cmd { return m.queueRoom(input, false, after) }
 				}
 				return nil, true
@@ -141,9 +146,9 @@ func (m *dashboard) roomKey(key string) (tea.Cmd, bool) {
 		case "i":
 			if m.room.cancel != nil && !m.room.showMembers {
 				if m.room.insertAfter != nil {
-					m.room.insertAfter, m.room.status = nil, roomInsertCleared
+					m.room.insertAfter, m.room.status = nil, i18n.T("tui.room_insert_cleared")
 				} else if after, ok := m.roomInsertionPoint(); ok {
-					m.room.insertAfter, m.room.status = after, roomInsertMarked
+					m.room.insertAfter, m.room.status = after, i18n.T("tui.room_insert_marked")
 				}
 				return nil, true
 			}
@@ -157,7 +162,7 @@ func (m *dashboard) roomKey(key string) (tea.Cmd, bool) {
 					m.askServerUsername()
 					return nil, true
 				}
-				m.prompt, m.input = roomNamePrompt, ""
+				m.prompt, m.input = i18n.T("tui.room_name_prompt"), ""
 				m.promptAction = func(name string) tea.Cmd {
 					if name != "" {
 						return m.askNewRoomPassword(name, m.room.username)
@@ -178,14 +183,14 @@ func (m *dashboard) roomKey(key string) (tea.Cmd, bool) {
 			}
 			if m.room.cancel != nil {
 				if !m.canControlRoom() {
-					m.room.status = roomOwnerRequired
+					m.room.status = i18n.T("tui.room_owner_required")
 				} else if m.cursor > 0 && m.cursor <= len(m.room.state.Queue) {
 					entry := m.room.state.Queue[m.cursor-1]
 					if entry.EntryID == "" {
-						m.room.status = roomUpgrade
+						m.room.status = i18n.T("tui.room_upgrade")
 					} else {
 						title := terminalLine(roomTrackTitle(entry.Title, entry.Video))
-						m.askEditRoomQueue(entry.EntryID, fmt.Sprintf(roomRemoveQueuePrompt, title), roomQueueRemoved)
+						m.askEditRoomQueue(entry.EntryID, i18n.T("tui.room_remove_queue_prompt", title), i18n.T("tui.room_queue_removed"))
 					}
 				}
 				return nil, true
@@ -193,9 +198,9 @@ func (m *dashboard) roomKey(key string) (tea.Cmd, bool) {
 		case "z":
 			if m.room.cancel != nil && !m.room.showMembers && len(m.room.state.Queue) > 0 {
 				if m.canControlRoom() {
-					m.askEditRoomQueue("", roomClearQueuePrompt, roomQueueCleared)
+					m.askEditRoomQueue("", i18n.T("tui.room_clear_queue_prompt"), i18n.T("tui.room_queue_cleared"))
 				} else {
-					m.room.status = roomOwnerRequired
+					m.room.status = i18n.T("tui.room_owner_required")
 				}
 			}
 			return nil, true
@@ -220,15 +225,15 @@ func (m *dashboard) roomKey(key string) (tea.Cmd, bool) {
 				return nil, true
 			}
 			source := m.room.state.Source
-			m.prompt, m.input = roomExternalPrompt+terminalLine(source), ""
+			m.prompt, m.input = i18n.T("tui.room_external_prompt")+terminalLine(source), ""
 			m.promptAction = func(answer string) tea.Cmd {
-				if strings.TrimSpace(answer) == "aç" && m.room.state.Source == source && m.room.approvals != nil {
+				if strings.EqualFold(strings.TrimSpace(answer), "y") && m.room.state.Source == source && m.room.approvals != nil {
 					select {
 					case <-m.room.approvals:
 					default:
 					}
 					m.room.approvals <- source
-					m.room.status = roomExternalApproved
+					m.room.status = i18n.T("tui.room_external_approved")
 					id := m.room.id
 					return func() tea.Msg {
 						return roomExternalTrustResult{id: id, err: m.svc.TrustExternalMedia(m.ctx, source)}
@@ -242,9 +247,9 @@ func (m *dashboard) roomKey(key string) (tea.Cmd, bool) {
 				return nil, true
 			}
 			isPlaylist := key == "p"
-			label := roomTrackPrompt
+			label := i18n.T("tui.room_track_prompt")
 			if isPlaylist {
-				label = roomPlaylistPrompt
+				label = i18n.T("tui.room_playlist_prompt")
 			}
 			m.prompt, m.input = label, ""
 			m.promptAction = func(input string) tea.Cmd { return m.queueRoom(input, isPlaylist, m.room.insertAfter) }
@@ -298,7 +303,7 @@ func (m *dashboard) roomKey(key string) (tea.Cmd, bool) {
 		return nil, true
 	case " ", "left", "right", "n", "s", "b":
 		if !m.canControlRoom() {
-			m.room.status = roomOwnerRequired
+			m.room.status = i18n.T("tui.room_owner_required")
 			return nil, true
 		}
 		switch key {
@@ -319,7 +324,7 @@ func (m *dashboard) roomKey(key string) (tea.Cmd, bool) {
 				}
 				return m.controlRoom(action, nil), true
 			}
-			m.room.status = roomUpgrade
+			m.room.status = i18n.T("tui.room_upgrade")
 		default:
 			step := 5.0
 			if key == "left" {
@@ -356,7 +361,7 @@ func (m *dashboard) startRoom(name string, creation *roomCreation, admit func(co
 		select {
 		case <-m.roomDone:
 		default:
-			m.room.status = roomSessionClosing
+			m.room.status = i18n.T("tui.room_session_closing")
 			return nil
 		}
 	}
@@ -370,7 +375,8 @@ func (m *dashboard) startRoom(name string, creation *roomCreation, admit func(co
 	done := make(chan struct{})
 	m.roomDone = done
 	m.room.id, m.room.ctx, m.room.cancel = id, ctx, cancel
-	m.room.invite, m.room.status, m.room.volume = "", roomConnecting, volume
+	m.room.invite, m.room.status, m.room.volume = "", i18n.T("tui.room_connecting"), volume
+	m.room.connecting = true
 	m.room.state = app.RoomState{}
 	m.room.video, m.room.approvals = video, approvals
 	m.cursor = 0
@@ -397,7 +403,7 @@ func (m *dashboard) leaveRoom() {
 	if m.room.cancel != nil {
 		m.room.cancel()
 		m.room = listeningRoom{
-			id: m.room.id + 1, status: roomLeft, server: m.room.server, serverName: m.room.serverName,
+			id: m.room.id + 1, status: i18n.T("tui.room_left"), server: m.room.server, serverName: m.room.serverName,
 			list: m.room.list, connected: m.room.connected, username: m.room.username,
 			knownUsername: m.room.knownUsername,
 		}
@@ -410,9 +416,9 @@ func (m *dashboard) canQueueRoom() bool {
 	case m.room.cancel == nil:
 		return false
 	case !m.room.state.QueueSupported:
-		m.room.status = roomUpgrade
+		m.room.status = i18n.T("tui.room_upgrade")
 	case !m.room.state.Owner && !m.room.state.CanAppend:
-		m.room.status = roomAddRestricted
+		m.room.status = i18n.T("tui.room_add_restricted")
 	default:
 		return true
 	}
@@ -424,14 +430,14 @@ func (m *dashboard) roomInsertionPoint() (*string, bool) {
 		return nil, false
 	}
 	if !m.room.state.InsertSupported {
-		m.room.status = roomUpgrade
+		m.room.status = i18n.T("tui.room_upgrade")
 		return nil, false
 	}
 	after := ""
 	if m.cursor > 0 && m.cursor <= len(m.room.state.Queue) {
 		after = m.room.state.Queue[m.cursor-1].EntryID
 		if after == "" {
-			m.room.status = roomUpgrade
+			m.room.status = i18n.T("tui.room_upgrade")
 			return nil, false
 		}
 	}
@@ -464,7 +470,7 @@ func (m *dashboard) controlRoom(action string, position *float64) tea.Cmd {
 			return roomFeedback{state.id, err.Error()}
 		}
 		if action == "shuffle" {
-			return roomFeedback{state.id, roomShuffled}
+			return roomFeedback{state.id, i18n.T("tui.room_shuffled")}
 		}
 		return nil
 	}
@@ -500,12 +506,12 @@ func (m *dashboard) roomRows() []string {
 			if entry.Locked {
 				lock = "🔒 "
 			}
-			row := fmt.Sprintf("%s%s · %d kişi", lock, entry.Name, entry.Members)
+			row := i18n.T("tui.room_members_count", lock, entry.Name, entry.Members)
 			if entry.Everyone {
-				row += roomPublicQueueLabel
+				row += i18n.T("tui.room_public_queue_label")
 			}
 			if entry.EveryoneControls {
-				row += roomPublicControlLabel
+				row += i18n.T("tui.room_public_control_label")
 			}
 			rows = append(rows, row)
 		}
@@ -516,7 +522,7 @@ func (m *dashboard) roomRows() []string {
 		for _, member := range m.room.state.Members {
 			row := member.Username
 			if member.Owner {
-				row += " · " + roomOwnerRole
+				row += " · " + i18n.T("tui.room_owner_role")
 			}
 			rows = append(rows, row)
 		}
@@ -531,39 +537,43 @@ func (m *dashboard) roomRows() []string {
 	}
 	current := marker + "  " + roomTrackTitle(m.room.state.Title, m.room.state.Video)
 	if m.room.insertAfter != nil && *m.room.insertAfter == "" {
-		current += roomInsertIndicator
+		current += i18n.T("tui.room_insert_indicator")
 	}
 	rows := []string{current}
 	for i, track := range m.room.state.Queue {
 		row := fmt.Sprintf("%d  %s", i+1, roomTrackTitle(track.Title, track.Video))
 		if m.room.insertAfter != nil && *m.room.insertAfter == track.EntryID {
-			row += roomInsertIndicator
+			row += i18n.T("tui.room_insert_indicator")
 		}
 		rows = append(rows, row)
 	}
 	return rows
 }
 
+func (m *dashboard) roomExternalWaiting() bool {
+	return m.room.status == i18n.T("app.room_external_waiting")
+}
+
 func (m *dashboard) roomShortcutLine() string {
 	if m.room.cancel == nil {
 		if m.room.server != "" {
-			return muted.Render(roomLobbyShortcuts)
+			return muted.Render(i18n.T("tui.room_lobby_shortcuts"))
 		}
-		return muted.Render(roomServerShortcuts)
+		return muted.Render(i18n.T("tui.room_server_shortcuts"))
 	}
 
 	if m.room.showMembers {
 		if m.room.state.Owner {
-			return muted.Render(roomManageMembers)
+			return muted.Render(i18n.T("tui.room_manage_members"))
 		}
-		return muted.Render(roomMemberListShortcuts)
+		return muted.Render(i18n.T("tui.room_member_list_shortcuts"))
 	}
-	line := roomGuestShortcuts
-	if m.room.state.Source != "" && strings.HasPrefix(m.room.status, "Harici bağlantı bekliyor") {
-		line = roomExternalApproveKey + " · " + line
+	line := i18n.T("tui.room_guest_shortcuts")
+	if m.room.state.Source != "" && m.roomExternalWaiting() {
+		line = i18n.T("tui.room_external_approve_key") + " · " + line
 	}
 	if m.canControlRoom() {
-		line += " · " + roomPlaybackKeys
+		line += " · " + i18n.T("tui.room_playback_keys")
 	}
 	return muted.Render(line)
 }
@@ -574,10 +584,10 @@ func (m *dashboard) roomQueueShortcutLine() string {
 	}
 	var actions []string
 	if m.room.state.CanAppend || m.room.state.Owner {
-		actions = append(actions, roomAddKeys)
+		actions = append(actions, i18n.T("tui.room_add_keys"))
 	}
 	if m.canControlRoom() {
-		actions = append(actions, roomQueueEditKeys)
+		actions = append(actions, i18n.T("tui.room_queue_edit_keys"))
 	}
 	return muted.Render(strings.Join(actions, " · "))
 }
@@ -600,7 +610,7 @@ func (m *dashboard) connectRoomServer(profile app.RoomServer) tea.Cmd {
 }
 
 func (m *dashboard) askRoomServerAddress() {
-	m.prompt, m.input = roomServerPrompt, ""
+	m.prompt, m.input = i18n.T("tui.room_server_prompt"), ""
 	m.promptAction = func(address string) tea.Cmd {
 		if address == "" {
 			return nil
@@ -608,7 +618,7 @@ func (m *dashboard) askRoomServerAddress() {
 		if strings.Contains(address, "#") {
 			return m.joinRoom(address)
 		}
-		m.prompt, m.input = roomServerNamePrompt, ""
+		m.prompt, m.input = i18n.T("tui.room_server_name_prompt"), ""
 		m.promptAction = func(name string) tea.Cmd {
 			id := m.room.id
 			return func() tea.Msg {
@@ -625,7 +635,7 @@ func (m *dashboard) askRoomServerAddress() {
 }
 
 func (m *dashboard) askServerUsername() {
-	m.prompt, m.input = roomUsernamePrompt, m.room.knownUsername
+	m.prompt, m.input = i18n.T("tui.room_username_prompt"), m.room.knownUsername
 	m.promptAction = func(username string) tea.Cmd {
 		if username == "" {
 			m.askServerUsername()
@@ -648,7 +658,8 @@ func (m *dashboard) loadRooms() tea.Cmd {
 	}
 	m.room.busy, m.room.refreshed = true, time.Now()
 	if m.room.list == nil {
-		m.room.status = roomLoading
+		m.room.loadingList = true
+		m.room.status = i18n.T("tui.room_loading")
 	}
 	return func() tea.Msg {
 		list, err := m.svc.ListRooms(m.ctx, server)
@@ -664,10 +675,10 @@ func (m *dashboard) enterListedRoom(entry app.RoomListing, password string) tea.
 }
 
 func (m *dashboard) askNewRoomPassword(name, username string) tea.Cmd {
-	m.prompt, m.input, m.promptSecret = roomOptionalPassword, "", true
+	m.prompt, m.input, m.promptSecret = i18n.T("tui.room_optional_password"), "", true
 	m.promptAction = func(password string) tea.Cmd {
-		m.askRoomPolicy(roomPolicyPrompt, func(everyone bool) tea.Cmd {
-			m.askRoomPolicy(roomControlPolicyPrompt, func(everyoneControls bool) tea.Cmd {
+		m.askRoomPolicy(i18n.T("tui.room_policy_prompt"), func(everyone bool) tea.Cmd {
+			m.askRoomPolicy(i18n.T("tui.room_control_policy_prompt"), func(everyoneControls bool) tea.Cmd {
 				creation := roomCreation{name, username, password, everyone, everyoneControls}
 				return m.createRoom(creation, "")
 			})
@@ -688,13 +699,13 @@ func (m *dashboard) createRoom(creation roomCreation, key string) tea.Cmd {
 func (m *dashboard) askRoomPolicy(label string, accept func(bool) tea.Cmd) {
 	m.prompt, m.input = label, ""
 	m.promptAction = func(policy string) tea.Cmd {
-		policy = strings.ToLower(policy)
-		if policy != "" && policy != "h" && policy != "y" {
-			m.room.status = roomBadPolicy
+		policy = strings.TrimSpace(policy)
+		if policy != "" && policy != "1" && policy != "2" {
+			m.room.status = i18n.T("tui.room_bad_policy")
 			m.askRoomPolicy(label, accept)
 			return nil
 		}
-		return accept(policy == "h")
+		return accept(policy == "2")
 	}
 }
 
@@ -770,20 +781,20 @@ func (m *dashboard) askKickRoomMember() tea.Cmd {
 	}
 	target := m.room.state.Members[m.cursor]
 	if target.Owner {
-		m.room.status = roomCannotKickOwner
+		m.room.status = i18n.T("tui.room_cannot_kick_owner")
 		return nil
 	}
 	state := m.room
-	m.prompt, m.input = fmt.Sprintf(roomKickPrompt, terminalLine(target.Username)), ""
+	m.prompt, m.input = i18n.T("tui.room_kick_prompt", terminalLine(target.Username)), ""
 	m.promptAction = func(answer string) tea.Cmd {
-		if !strings.EqualFold(answer, "e") {
+		if !strings.EqualFold(answer, "y") {
 			return nil
 		}
 		return func() tea.Msg {
 			if err := m.svc.KickRoomMember(state.ctx, state.invite, target.ID); err != nil {
 				return roomFeedback{state.id, err.Error()}
 			}
-			return roomFeedback{state.id, roomKicked}
+			return roomFeedback{state.id, i18n.T("tui.room_kicked")}
 		}
 	}
 	return nil
@@ -793,7 +804,7 @@ func (m *dashboard) askEditRoomQueue(entryID, prompt, success string) {
 	state := m.room
 	m.prompt, m.input = prompt, ""
 	m.promptAction = func(answer string) tea.Cmd {
-		if !strings.EqualFold(answer, "e") {
+		if !strings.EqualFold(answer, "y") {
 			return nil
 		}
 		return func() tea.Msg {

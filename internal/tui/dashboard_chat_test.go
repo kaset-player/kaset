@@ -6,10 +6,13 @@ import (
 	"time"
 
 	"github.com/kaset-player/kaset/internal/app"
+	"github.com/kaset-player/kaset/internal/i18n"
 	"github.com/kaset-player/kaset/internal/room"
 )
 
 func TestRoomChatLayoutAndUnread(t *testing.T) {
+	i18n.Set("tr")
+	t.Cleanup(func() { i18n.Set("auto") })
 	m := &dashboard{tab: roomTab, width: 80, height: 24}
 	m.room.cancel = func() {}
 	m.room.status = "Oda olayı"
@@ -37,6 +40,8 @@ func TestRoomChatLayoutAndUnread(t *testing.T) {
 }
 
 func TestRoomShortcutsFollowActivePanel(t *testing.T) {
+	i18n.Set("tr")
+	t.Cleanup(func() { i18n.Set("auto") })
 	m := &dashboard{tab: roomTab, width: 80, height: 24}
 	m.room.cancel = func() {}
 	m.room.state = app.RoomState{ChatVersion: 2, Owner: true}
@@ -60,6 +65,8 @@ func TestRoomShortcutsFollowActivePanel(t *testing.T) {
 }
 
 func TestRoomChatColumnAdaptsToTerminalWidth(t *testing.T) {
+	i18n.Set("tr")
+	t.Cleanup(func() { i18n.Set("auto") })
 	m := &dashboard{tab: roomTab, height: 24, width: 120}
 	m.room.cancel = func() {}
 	m.room.chatOpen = true
@@ -83,6 +90,8 @@ func TestRoomChatColumnAdaptsToTerminalWidth(t *testing.T) {
 }
 
 func TestRoomChatInputStaysAtBottomOfColumn(t *testing.T) {
+	i18n.Set("tr")
+	t.Cleanup(func() { i18n.Set("auto") })
 	m := &dashboard{tab: roomTab, width: 120, height: 24}
 	m.room.cancel = func() {}
 	m.room.chatOpen = true

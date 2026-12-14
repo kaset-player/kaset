@@ -72,7 +72,7 @@ func (m *dashboard) handleLeftClick(x, y int) tea.Cmd {
 	}
 	// Click on left navigation sidebar in wide layout.
 	if m.useWideNav(m.width, m.height) && x < navColumnWidth {
-		if bodyRow < len(dashboardTabs) {
+		if bodyRow < len(dashboardTabNames()) {
 			return m.switchTab(bodyRow)
 		}
 		return nil
