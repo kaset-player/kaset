@@ -78,7 +78,10 @@ func (m *dashboard) settingsKey(k string) (tea.Cmd, bool) {
 		m.prefs.Theme = next
 		m.theme = ResolveTheme(next, m.noColor)
 		m.status = i18n.T("settings.theme_status", next)
-		return nil, true
+		if m.svc == nil {
+			return nil, true
+		}
+		return func() tea.Msg { return operationErr{m.svc.SaveTheme(next)} }, true
 	case 1:
 		langs := i18n.AvailableLanguages()
 		if len(langs) == 0 {
@@ -90,7 +93,10 @@ func (m *dashboard) settingsKey(k string) (tea.Cmd, bool) {
 		i18n.Set(next)
 		m.prefs.Language = next
 		m.status = i18n.T("settings.language_status", i18n.T("lang.name"))
-		return nil, true
+		if m.svc == nil {
+			return nil, true
+		}
+		return func() tea.Msg { return operationErr{m.svc.SaveLanguage(next)} }, true
 	}
 	return nil, false
 }

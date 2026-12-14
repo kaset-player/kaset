@@ -1,0 +1,52 @@
+package config
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+func TestSaveUISettingCreatesUpdatesAndPreservesComments(t *testing.T) {
+	cfgPath := filepath.Join(t.TempDir(), "kaset", "config.toml")
+
+	// Creating from scratch works.
+	if err := SaveUISetting(cfgPath, "language", "tr"); err != nil {
+		t.Fatalf("SaveUISetting create: %v", err)
+	}
+	s, err := Load(cfgPath)
+	if err != nil || s.UI.Language != "tr" || s.UI.Theme != "default" {
+		t.Fatalf("Load after create: %+v err=%v", s, err)
+	}
+
+	// Existing comments and other sections are preserved when adding theme and updating language.
+	initial := "# Personal config\nsearch_limit = 15\n\n[player]\nvolume = 55\n"
+	if err := os.WriteFile(cfgPath, []byte(initial), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := SaveUISetting(cfgPath, "theme", "dark"); err != nil {
+		t.Fatalf("SaveUISetting theme: %v", err)
+	}
+	if err := SaveUISetting(cfgPath, "language", "en"); err != nil {
+		t.Fatalf("SaveUISetting language: %v", err)
+	}
+	if err := SaveUISetting(cfgPath, "theme", "high-contrast"); err != nil {
+		t.Fatalf("SaveUISetting theme update: %v", err)
+	}
+
+	raw, err := os.ReadFile(cfgPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := string(raw)
+	if !strings.Contains(text, "# Personal config") || !strings.Contains(text, "volume = 55") {
+		t.Fatalf("existing comments/settings were lost:\n%s", text)
+	}
+	s, err = Load(cfgPath)
+	if err != nil {
+		t.Fatalf("Load after updates: %v", err)
+	}
+	if s.SearchLimit != 15 || s.Player.Volume != 55 || s.UI.Theme != "high-contrast" || s.UI.Language != "en" {
+		t.Fatalf("unexpected reloaded settings: %+v", s)
+	}
+}

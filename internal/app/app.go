@@ -88,6 +88,24 @@ func (s *Service) ApplyLanguage() {
 	i18n.Set(settings.UI.Language)
 }
 
+// SaveTheme persists ui.theme to config.toml.
+func (s *Service) SaveTheme(theme string) error {
+	paths, err := config.ResolvePaths()
+	if err != nil {
+		return err
+	}
+	return config.SaveUISetting(paths.Config, "theme", theme)
+}
+
+// SaveLanguage persists ui.language to config.toml.
+func (s *Service) SaveLanguage(lang string) error {
+	paths, err := config.ResolvePaths()
+	if err != nil {
+		return err
+	}
+	return config.SaveUISetting(paths.Config, "language", lang)
+}
+
 func loadSettings() (config.Settings, error) {
 	paths, err := config.ResolvePaths()
 	if err != nil {
