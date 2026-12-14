@@ -1,0 +1,23 @@
+[lang]
+name = "Türkçe"
+
+[settings]
+theme = "Tema"
+theme_hint = "%s (Enter ile değiştir)"
+language = "Dil"
+language_hint = "%s (Enter ile değiştir)"
+color_mode = "Renk modu"
+color_mode_color = "Renkli"
+color_mode_nocolor = "Renksiz (NO_COLOR)"
+update_check = "Güncelleme denetimi"
+audio_format = "Ses biçimi"
+music_dir = "Müzik dizini"
+browser_cookies = "Tarayıcı çerezleri"
+cookies_off = "Kapalı"
+cookies_configured = "Yapılandırılmış (yalnızca YouTube)"
+local_hash = "Yerel özet paylaşımı"
+local_hash_on = "Açık (SHA-256)"
+local_hash_off = "Kapalı"
+volume = "Ses seviyesi"
+theme_status = "Tema: %s"
+language_status = "Dil: %s"

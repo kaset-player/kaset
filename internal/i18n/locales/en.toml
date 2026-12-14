@@ -1,0 +1,23 @@
+[lang]
+name = "English"
+
+[settings]
+theme = "Theme"
+theme_hint = "%s (Enter to change)"
+language = "Language"
+language_hint = "%s (Enter to change)"
+color_mode = "Color mode"
+color_mode_color = "Color"
+color_mode_nocolor = "No color (NO_COLOR)"
+update_check = "Update check"
+audio_format = "Audio format"
+music_dir = "Music directory"
+browser_cookies = "Browser cookies"
+cookies_off = "Off"
+cookies_configured = "Configured (YouTube only)"
+local_hash = "Local hash sharing"
+local_hash_on = "On (SHA-256)"
+local_hash_off = "Off"
+volume = "Volume"
+theme_status = "Theme: %s"
+language_status = "Language: %s"

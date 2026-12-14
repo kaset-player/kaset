@@ -6,6 +6,7 @@ import (
 	"sync"
 
 	"github.com/kaset-player/kaset/internal/config"
+	"github.com/kaset-player/kaset/internal/i18n"
 	"github.com/kaset-player/kaset/internal/localmedia"
 	"github.com/kaset-player/kaset/internal/youtube"
 )
@@ -49,6 +50,7 @@ type Preferences struct {
 	ThumbProtocol   string
 	RoomChatOverlay bool
 	Theme           string
+	Language        string
 	UpdateMode      string
 	AudioFormat     string
 	MusicDir        string
@@ -68,12 +70,22 @@ func (s *Service) Preferences() (Preferences, error) {
 		ThumbProtocol:   settings.Thumbnails.Protocol,
 		RoomChatOverlay: settings.Player.RoomChatOverlay,
 		Theme:           settings.UI.Theme,
+		Language:        settings.UI.Language,
 		UpdateMode:      settings.Update.Mode,
 		AudioFormat:     settings.AudioFormat,
 		MusicDir:        settings.MusicDir,
 		BrowserCookies:  settings.YouTube.CookiesFromBrowser != "",
 		ShareLocalHash:  settings.LocalMedia.ShareHash,
 	}, nil
+}
+
+// ApplyLanguage loads config.toml (when valid) and activates ui.language.
+func (s *Service) ApplyLanguage() {
+	settings, err := loadSettings()
+	if err != nil {
+		return
+	}
+	i18n.Set(settings.UI.Language)
 }
 
 func loadSettings() (config.Settings, error) {

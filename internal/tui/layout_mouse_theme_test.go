@@ -7,6 +7,7 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/x/ansi"
 
+	"github.com/kaset-player/kaset/internal/i18n"
 	"github.com/kaset-player/kaset/internal/youtube"
 )
 
@@ -106,6 +107,8 @@ func TestMouseNavigationAndSidebarTabSwitch(t *testing.T) {
 
 func TestSettingsTabThemeCycleAndNoColor(t *testing.T) {
 	t.Setenv("NO_COLOR", "1")
+	i18n.Set("en")
+	t.Cleanup(func() { i18n.Set("auto") })
 	th := ResolveTheme("dark", false)
 	if !th.NoColor {
 		t.Fatal("expected NO_COLOR env to enable NoColor mode")
@@ -120,8 +123,8 @@ func TestSettingsTabThemeCycleAndNoColor(t *testing.T) {
 		theme:   ResolveTheme("default", true),
 	}
 	view := ansi.Strip(m.View())
-	if !strings.Contains(view, "Renksiz (NO_COLOR)") || !strings.Contains(view, " > Tema") {
-		t.Fatalf("expected accessible NO_COLOR settings view, got:\n%s", view)
+	if !strings.Contains(view, "No color (NO_COLOR)") || !strings.Contains(view, " > Theme") {
+		t.Fatalf("expected accessible NO_COLOR settings view in English, got:\n%s", view)
 	}
 
 	// Pressing Enter on first settings row cycles theme.
@@ -130,10 +133,21 @@ func TestSettingsTabThemeCycleAndNoColor(t *testing.T) {
 		t.Fatalf("expected theme to cycle to dark, got %q", m.prefs.Theme)
 	}
 
+	// Pressing Enter on second settings row switches language live to Turkish.
+	m.cursor = 1
+	_ = m.key(tea.KeyMsg{Type: tea.KeyEnter})
+	if i18n.Current() != "tr" {
+		t.Fatalf("expected language to switch to tr, got %q", i18n.Current())
+	}
+	trView := ansi.Strip(m.View())
+	if !strings.Contains(trView, "Renksiz (NO_COLOR)") || !strings.Contains(trView, "Dil") {
+		t.Fatalf("expected Turkish settings view after switching language, got:\n%s", trView)
+	}
+
 	// Context-sensitive help on settingsTab mentions settings.
 	m.help = true
 	helpView := ansi.Strip(m.View())
-	if !strings.Contains(helpView, "Ayarlar sekmesi") {
+	if !strings.Contains(helpView, "Ayarlar sekmesi") && !strings.Contains(helpView, "Settings tab") {
 		t.Fatalf("expected context-sensitive settings help, got:\n%s", helpView)
 	}
 }

@@ -10,6 +10,8 @@ import (
 	"unicode"
 
 	"github.com/BurntSushi/toml"
+
+	"github.com/kaset-player/kaset/internal/i18n"
 )
 
 // DefaultSearchLimit is used when neither the flag nor configuration sets it.
@@ -80,7 +82,8 @@ type Settings struct {
 		Mode string `toml:"mode"`
 	} `toml:"update"`
 	UI struct {
-		Theme string `toml:"theme"`
+		Theme    string `toml:"theme"`
+		Language string `toml:"language"`
 	} `toml:"ui"`
 	LocalMedia struct {
 		ShareHash bool `toml:"share_hash"`
@@ -100,6 +103,7 @@ func Load(path string) (Settings, error) {
 	settings.Thumbnails.Protocol = "auto"
 	settings.Update.Mode = "notify"
 	settings.UI.Theme = "default"
+	settings.UI.Language = "auto"
 	settings.LocalMedia.ShareHash = true
 	if _, err := toml.DecodeFile(path, &settings); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return Settings{}, fmt.Errorf("yapılandırma okunamadı %q: %w", path, err)
@@ -142,6 +146,13 @@ func Load(path string) (Settings, error) {
 	case "default", "dark", "light", "high-contrast":
 	default:
 		return Settings{}, fmt.Errorf("ui.theme default, dark, light veya high-contrast olmalı: %q", path)
+	}
+	settings.UI.Language = strings.ToLower(strings.TrimSpace(settings.UI.Language))
+	if settings.UI.Language == "" {
+		settings.UI.Language = "auto"
+	}
+	if settings.UI.Language != "auto" && !i18n.Supported(settings.UI.Language) {
+		return Settings{}, fmt.Errorf("ui.language auto, %s olmalı: %q", strings.Join(i18n.AvailableLanguages(), ", "), path)
 	}
 	settings.YouTube.CookiesFromBrowser = strings.TrimSpace(settings.YouTube.CookiesFromBrowser)
 	if !validBrowser(settings.YouTube.CookiesFromBrowser) {
