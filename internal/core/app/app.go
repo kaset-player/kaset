@@ -4,6 +4,7 @@ package app
 import (
 	"context"
 	"errors"
+	"path/filepath"
 	"sync"
 
 	"github.com/kaset-player/kaset/internal/core/appdata"
@@ -11,6 +12,7 @@ import (
 	"github.com/kaset-player/kaset/internal/core/i18n"
 	"github.com/kaset-player/kaset/internal/core/library"
 	"github.com/kaset-player/kaset/internal/core/localmedia"
+	"github.com/kaset-player/kaset/internal/core/lock"
 	"github.com/kaset-player/kaset/internal/core/player"
 	"github.com/kaset-player/kaset/internal/core/version"
 	"github.com/kaset-player/kaset/internal/core/youtube"
@@ -25,6 +27,12 @@ const (
 
 // NewerDataError is returned when the shared data directory was written by a newer schema version.
 type NewerDataError = appdata.NewerSchemaError
+
+// AlreadyRunningError is returned when another playback/room frontend instance holds the active lock.
+type AlreadyRunningError = lock.AlreadyRunningError
+
+// FrontendLock represents an held single-active-frontend lockfile handle.
+type FrontendLock = lock.Handle
 
 // ErrMediaUnavailable marks a media item that the player backend could not open or decode.
 var ErrMediaUnavailable = player.ErrMediaUnavailable
@@ -67,6 +75,15 @@ func (s *Service) Frontend() string {
 		return FrontendTUI
 	}
 	return s.frontend
+}
+
+// AcquireFrontendLock acquires the exclusive single-active-frontend lockfile in the shared data directory.
+func (s *Service) AcquireFrontendLock() (*FrontendLock, error) {
+	paths, err := config.ResolvePaths()
+	if err != nil {
+		return nil, err
+	}
+	return lock.Acquire(filepath.Join(paths.DataDir(), lock.DefaultFilename), s.Frontend())
 }
 
 // CheckDataDir verifies the shared data directory schema version, running pending migrations

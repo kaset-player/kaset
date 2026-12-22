@@ -577,3 +577,8 @@ newer_schema = "data directory uses schema version %d, which is newer than this 
 newer_schema_writer = "data directory uses schema version %d (written by %s %s), which is newer than this binary supports (version %d); please update kaset first"
 read_failed = "data metadata could not be read: %v"
 write_failed = "data metadata could not be saved: %v"
+
+[lock]
+already_running = "kaset is already running (%s, pid %d). Close it first."
+already_running_unknown = "kaset is already running. Close it first."
+acquire_failed = "could not acquire frontend lock: %v"

@@ -577,3 +577,8 @@ newer_schema = "veri dizini şema sürüm %d kullanıyor; bu ikili en fazla sür
 newer_schema_writer = "veri dizini şema sürüm %d (%s %s tarafından yazılmış) kullanıyor; bu ikili en fazla sürüm %d destekliyor, lütfen önce kaset'i güncelle"
 read_failed = "veri üstbilgisi okunamadı: %v"
 write_failed = "veri üstbilgisi kaydedilemedi: %v"
+
+[lock]
+already_running = "kaset zaten çalışıyor (%s, pid %d). Önce onu kapat."
+already_running_unknown = "kaset zaten çalışıyor. Önce onu kapat."
+acquire_failed = "ön yüz kilidi alınamadı: %v"

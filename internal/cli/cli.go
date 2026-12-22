@@ -42,6 +42,11 @@ func Execute(ctx context.Context, service *app.Service) int {
 			if runUpdate {
 				return service.ApplyUpdate(cmd.Context(), cmd.OutOrStdout())
 			}
+			guard, err := service.AcquireFrontendLock()
+			if err != nil {
+				return err
+			}
+			defer func() { _ = guard.Close() }()
 			if err := service.CheckDataDir(cmd.Context()); err != nil {
 				return err
 			}
@@ -58,6 +63,11 @@ func Execute(ctx context.Context, service *app.Service) int {
 	})
 	root.AddCommand(newVersionCommand(), newUpdateCommand(service), newSearchCommand(service), newPlayCommand(service), newThumbnailCommand(service), newDoctorCommand(service), newPlaylistCommand(service), newLibraryCommand(service), newDownloadCommand(service), newCleanCommand(service), newLyricsCommand(service), newRoomCommand(service))
 	if err := root.ExecuteContext(ctx); err != nil {
+		var alreadyRunning *app.AlreadyRunningError
+		if errors.As(err, &alreadyRunning) {
+			_, _ = fmt.Fprintln(root.ErrOrStderr(), terminalText(alreadyRunning.Error(), true))
+			return 1
+		}
 		_, _ = fmt.Fprintln(root.ErrOrStderr(), i18n.T("cli.error_prefix"), terminalText(err.Error(), true))
 		var usage usageError
 		if errors.As(err, &usage) {

@@ -21,6 +21,11 @@ func newPlayCommand(service *app.Service) *cobra.Command {
 			return nil
 		},
 		RunE: func(cmd *cobra.Command, args []string) error {
+			guard, err := service.AcquireFrontendLock()
+			if err != nil {
+				return err
+			}
+			defer func() { _ = guard.Close() }()
 			return service.Play(cmd.Context(), args[0], shuffle)
 		},
 	}

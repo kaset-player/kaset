@@ -20,6 +20,11 @@ func newRoomCommand(service *app.Service) *cobra.Command {
 		Use: i18n.T("cli.room_join_use"), Short: i18n.T("cli.room_join_short"),
 		Args: roomArgs(1, 1),
 		RunE: func(cmd *cobra.Command, args []string) error {
+			guard, err := service.AcquireFrontendLock()
+			if err != nil {
+				return err
+			}
+			defer func() { _ = guard.Close() }()
 			return service.JoinRoom(cmd.Context(), args[0], func(status string) {
 				_, _ = fmt.Fprintln(cmd.ErrOrStderr(), terminalText(status, false))
 			})
@@ -54,6 +59,11 @@ func newRoomCommand(service *app.Service) *cobra.Command {
 			default:
 				return usageError{i18n.T("cli.room_cmd_invalid")}
 			}
+			guard, err := service.AcquireFrontendLock()
+			if err != nil {
+				return err
+			}
+			defer func() { _ = guard.Close() }()
 			return service.ControlRoom(cmd.Context(), args[0], action, input, position)
 		},
 	}
