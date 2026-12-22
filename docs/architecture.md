@@ -1,119 +1,67 @@
-# Kaset Architecture Audit & Frontend Split Plan
+# Kaset Architecture
 
-This document audits the `kaset` repository prior to splitting the shared domain core (`internal/core/...`) from the user-interface frontends (`kaset` TUI/CLI and the upcoming Fyne-based `kaset-gui`).
+Kaset is structured as a shared, UI-free Go core (`internal/core/...`) consumed by two independent frontends that can be installed side by side:
 
----
+- **`kaset`** (`cmd/kaset` → `internal/cli` + `internal/tui`): Terminal UI (Bubble Tea) and command-line interface (Cobra).
+- **`kaset-gui`** (`cmd/kaset-gui` → upcoming `internal/gui`): Desktop GUI frontend (currently a pipeline stub; Fyne UI to be added without touching `internal/tui` or `internal/cli`).
 
-## 1. Current Package Map & UI Dependency Audit
-
-| Package | Role Today | Imports UI / Terminal Packages? |
-|---|---|---|
-| `cmd/kaset` | Binary entry point; configures Windows bundled tool `PATH`, initializes `i18n`, runs `internal/cli` | Indirectly via `internal/cli` -> `internal/tui` |
-| `internal/cli` | Cobra CLI subcommands (`search`, `play`, `download`, `playlist`, `library`, `clean`, `lyrics`, `thumbnail`, `doctor`, `room`, `update`, `version`) and default TUI launch | **Yes** — imports `github.com/spf13/cobra` and `internal/tui` |
-| `internal/tui` | Interactive terminal UI, mouse/layout engine, themes, terminal cell-size `ioctl` (`TIOCGWINSZ`), and Kitty/Sixel/Symbols preview screen | **Yes** — imports `github.com/charmbracelet/bubbletea`, `github.com/charmbracelet/lipgloss`, and `github.com/charmbracelet/x/ansi` |
-| `internal/app` | Use-case coordinator facade over domain packages | **Partial** — `internal/app/thumbnail.go` exposes `RenderThumbnail`, which dispatches to terminal escape sequence encoders (`symbols`, `kitty`, `sixel`). No Bubble Tea or lipgloss imports. |
-| `internal/thumb` | Downloads & caches YouTube JPEG thumbnails (`cache.go`) **and** encodes terminal escape sequences (`render.go`: ANSI half-blocks, Kitty graphics protocol, Sixel) | **Partial** — `render.go` generates terminal-specific escape sequences (though it does not import external UI libraries). |
-| `internal/config` | XDG / Windows paths, `config.toml` loading and atomic UI setting updates, device `client-id`, saved `room_servers.json`, `trusted_media.json` | No |
-| `internal/download` | `yt-dlp` audio download orchestration, `ffprobe` verification, progress parsing, per-track file locking | No |
-| `internal/i18n` | Embedded `en.toml` / `tr.toml` catalog and OS locale detection | No |
-| `internal/library` | `modernc.org/sqlite` store and embedded SQL migrations (`0001_init.sql`, `0002_local_media.sql`) | No |
-| `internal/localmedia` | Local folder scanner, `ffprobe` metadata reader, and Syncplay-style room track matcher | No |
-| `internal/mpris` | Linux D-Bus `org.mpris.MediaPlayer2` server | No (hardcodes `"kaset"` identity and bus suffix) |
-| `internal/platform` | OS file locking (`flock` on Linux, `LockFileEx` on Windows) | No |
-| `internal/player` | `mpv` subprocess lifecycle, Unix socket / Windows named pipe JSON IPC, room video OSC bindings | No |
-| `internal/queue` | Generic playback queue (`prev`/`next`, shuffle, repeat) | No |
-| `internal/room` | `kaset-server` HTTP/JSON client, lobby directory client, external media host validation | No |
-| `internal/update` | Ed25519 manifest & artifact signature verification, 12-hour cached check state, self-update installer | No (hardcodes `kaset` binary path in tar extraction and install-kind detection) |
-| `internal/version` | Build-time version string (`version.Number`) | No |
-| `internal/youtube` | `yt-dlp` process runner, search, video metadata, public & browser-authenticated playlists, audio prefetch | No |
+Neither frontend imports the other, and `internal/core/...` imports zero terminal, CLI, or GUI libraries (`bubbletea`, `lipgloss`, `fyne`, `cobra`).
 
 ---
 
-## 2. Where Core Subsystems Live Today
-
-- **mpv process / IPC control:**
-  - Process launch, Unix domain socket (`internal/player/ipc_linux.go`) and Windows named pipe (`internal/player/ipc_windows.go`), JSON IPC request/event loop: `internal/player/session.go`.
-  - Property & playback commands (`loadfile`, `pause`, `time-pos`, `duration`, `seek`, `volume`, `show-text`, `seeking`, `seekable`): `internal/player/player.go`.
-  - Video window room keybindings (`room-input.conf`, `script-message kaset-room-control`): `internal/player/room_controls.go`.
-  - Launch argument assembly (`--ytdl`, equalizer `--af-add`, `--pause`, `--keep-open`, `--start`) and interactive session wrapper: `internal/app/playback.go` and `internal/app/play.go`.
-- **Room client (`kaset-server` connection):**
-  - HTTP/JSON protocol client, lobby directory, ReadyGate signaling, and SSRF/host validation for external URLs: `internal/room/{client.go,directory.go,external.go,protocol_aliases.go}`.
-  - Room sync loop, drift correction, seamless audio/video handoff, chat OSD overlay, local-track room matching, and single-room-session socket/mutex lock: `internal/app/{room.go,room_session.go,room_playback.go,room_chat_overlay.go,room_local_match.go,room_servers.go,room_lock_linux.go,room_lock_windows.go}`.
-- **Downloads:**
-  - `yt-dlp` download execution, progress line parser, audio verification, and per-video lockfile: `internal/download/{download.go,progress.go}`.
-  - Concurrency slot limiting, library state transitions (`BeginDownload`, `FinishDownload`, `FailDownload`), public-first then browser-cookie fallback, and orphan cleanup: `internal/app/{download.go,clean.go}` + `internal/library/{download.go,clean.go}`.
-- **Playlists & local library:**
-  - SQLite persistence and M3U/offline sync state: `internal/library/{library.go,playlist.go,remote.go,local_media.go}`.
-  - Use-case wrappers and offline worker pool: `internal/app/{playlist.go,remote.go,local_media.go,lyrics.go}`.
-- **YouTube Music / account playlist import & cookies:**
-  - `cookies_from_browser` validation in `internal/config/settings.go` (Kaset never reads browser cookie stores itself; it passes `--cookies-from-browser` to `yt-dlp`).
-  - Browser-authenticated account playlist listing, temporary profile copy helpers, and room playlist resolution: `internal/youtube/{account_playlist.go,browser_temp_linux.go,browser_temp_windows.go,playlist.go,room_playlist.go}` and 24-hour metadata cache in `internal/app/account_playlist.go`.
-- **Prev/next cache and preloading:**
-  - Playback queue ordering/shuffle/repeat: `internal/queue/queue.go`.
-  - Room current/previous/next background audio prefetcher (`yt-dlp` into temporary session cache directory): `internal/app/room_audio_cache.go`, `internal/youtube/prefetch.go`, and `internal/config/cache.go`.
-- **MPRIS:**
-  - D-Bus `org.mpris.MediaPlayer2` & `org.mpris.MediaPlayer2.Player` export: `internal/mpris/mpris.go`, bridged via `internal/app/media.go` (`RunMedia`).
-- **Update check & self-update:**
-  - Ed25519 verification, ETag + 12-hour `update_state.json` throttle, and atomic binary replacement: `internal/update/{manifest.go,checker.go,state.go,install.go,apply_unix.go,apply_windows.go}` and `internal/app/update.go`.
-- **Config / data paths:**
-  - XDG Base Directory / Windows `APPDATA` & `LOCALAPPDATA` resolution (`config.toml`, `library.db`, `thumbs/`, `kaset.log`, runtime dir): `internal/config/{settings.go,paths.go,cache.go,ui_save.go,room_servers.go,trusted_media.go}`.
-- **Device UUID (`client-id`):**
-  - Persistent random UUID seed in `<config-dir>/client-id` with per-origin HMAC-SHA256 derivation (`RoomIdentity.ForOrigin`): `internal/config/{client_id.go,client_file_linux.go,client_file_windows.go}`.
-
----
-
-## 3. Core / Frontend Tangles to Resolve
-
-1. **Terminal thumbnail rendering in core packages:**
-   - `internal/thumb/render.go` (`Square`, `Symbols`, `Kitty`, `Sixel`) and `internal/app/thumbnail.go` (`app.RenderThumbnail`) generate ANSI, Kitty, and Sixel terminal escape sequences.
-   - *Resolution:* Keep only HTTP fetching, validation, and disk caching in `internal/core/thumb` (exposing raw bytes, cached file path, and decoded `image.Image` from `internal/core/app`), and move terminal rendering (`Square`, `Symbols`, `Kitty`, `Sixel`, `RenderThumbnail`) into `internal/tui`.
-2. **Direct mpv IPC coupling in `app` and `tui`:**
-   - `internal/app/playback.go`, `internal/app/play.go`, `internal/app/room_playback.go`, and `internal/app/room_chat_overlay.go` construct mpv CLI flags and call `player.Session` / `player.Player` IPC methods directly.
-   - `internal/tui/dashboard.go` imports `internal/player` directly to check `player.ErrMediaUnavailable`.
-   - *Resolution:* Define a backend-agnostic `player.Player` interface (`PlayerState`, `PlayerEvent`, `Options`, `ErrMediaUnavailable`) in `internal/core/player`, encapsulate all mpv process/IPC/input-conf details inside `MPVPlayer`, add `FakePlayer` for unit tests (including room-sync tests), and re-export `app.ErrMediaUnavailable` so frontends do not depend on mpv details.
-3. **Frontend-hardcoded MPRIS and update logic:**
-   - `internal/mpris/mpris.go` hardcodes bus name `org.mpris.MediaPlayer2.kaset` and `Identity: "kaset"`.
-   - `internal/update` and `internal/app/update.go` assume a single `"kaset"` frontend when looking up manifest artifacts, detecting `/usr/bin/kaset`, and extracting `bin/kaset` from tarballs.
-   - *Resolution:* Parameterize MPRIS setup with frontend bus suffix and identity (`org.mpris.MediaPlayer2.kaset` vs `org.mpris.MediaPlayer2.kaset-gui`). Parameterize update checks by frontend name and per-frontend release asset keys while keeping a single shared `update_state.json` (`checked_at` / notification throttle) so both frontends do not nag within the same 12-hour window.
-4. **Shared data directory schema guard & single-active-frontend lock:**
-   - Currently SQLite migrations run automatically on `library.Open`, with no `meta.json` (`schema_version` + `written_by`) guard preventing an older frontend binary from mutating a data directory written by a newer frontend.
-   - Currently only room sessions take an OS lock (`@kaset-room-session-v1` / `Global\KasetRoomSessionV1`), rather than a single-active-frontend lock preventing `kaset` (TUI / `play` / `room`) and `kaset-gui` from running playback or room sessions concurrently on the same device UUID.
-   - *Resolution:* Add `internal/core/appdata` (`meta.json` schema version check returning a typed `*appdata.NewerSchemaError` before any data modification) and `internal/core/lock` (exclusive `flock` / `LockFileEx` lockfile storing PID, frontend name, and start time with stale-lock takeover).
-5. **Windows bundled tool `PATH` configuration in `cmd/kaset`:**
-   - `cmd/kaset/tools_{linux,windows}.go` configures `PATH` for `<exe_dir>/tools`, WinGet Links, and `MPV Player`.
-   - *Resolution:* Move `ConfigureToolPath()` into `internal/core/platform` so both `cmd/kaset` and `cmd/kaset-gui` share identical startup tool discovery alongside `app.MissingPlaybackTools()`.
-
----
-
-## 4. Target Repository Layout & Adaptations
+## 1. Final Repository Layout
 
 ```text
-cmd/kaset/                  TUI + CLI entry point
-cmd/kaset-gui/              GUI entry point (stub main for now; Fyne UI in follow-up task)
+cmd/kaset/                  TUI + CLI binary entry point
+cmd/kaset-gui/              Desktop GUI binary entry point (stub for now)
 internal/core/
-  app/                      Frontend-agnostic application service & event types
-  appdata/                  Shared data directory meta.json & schema_version guard
-  config/                   XDG/Windows paths, config.toml, client-id, room servers, trusted media
-  download/                 yt-dlp audio download, verification, progress parser, per-track lock
+  app/                      Frontend-agnostic application service, playback session wrapper, & channel events
+  appdata/                  Shared data directory meta.json & schema_version compatibility guard
+  config/                   XDG / Windows paths, config.toml, client-id (device UUID), room_servers, trusted_media
+  download/                 yt-dlp audio download orchestration, ffprobe verification, progress parser, per-track lock
   i18n/                     Embedded EN/TR localization catalog & OS locale detection
-  library/                  SQLite store & embedded SQL migrations
-  localmedia/               Local music folder scanner, ffprobe reader, Syncplay matcher
-  lock/                     Single-active-frontend lockfile (flock / LockFileEx + stale takeover)
-  mpris/                    Parameterized D-Bus MPRIS2 server (per-frontend bus name & identity)
-  platform/                 OS file locking primitives & Windows tool PATH discovery
-  player/                   Player interface, PlayerState, PlayerEvent, FakePlayer, MPVPlayer
-  queue/                    Generic playback queue
-  room/                     kaset-server HTTP/JSON client & directory
-  thumb/                    Thumbnail HTTP fetcher & disk cache (bytes/paths/image.Image only)
-  update/                   Ed25519 manifest verifier, shared 12h check state, per-frontend assets
-  version/                  Shared release version constant injected at build time
-  youtube/                  yt-dlp runner, search, playlists, account playlists, audio prefetch
-internal/cli/               Cobra CLI subcommands (part of kaset binary; launches internal/tui)
-internal/tui/               Bubble Tea UI & terminal thumbnail renderers (Symbols, Kitty, Sixel)
-internal/gui/               Reserved for future Fyne GUI frontend (out of scope for this task)
+  library/                  modernc.org/sqlite store & embedded SQL migrations (0001_init.sql, 0002_local_media.sql)
+  localmedia/               Local music folder scanner, ffprobe metadata reader, Syncplay track matcher
+  lock/                     Single-active-frontend exclusive lockfile (flock / LockFileEx + stale PID takeover)
+  mpris/                    Parameterized D-Bus MPRIS2 server (per-frontend bus name & Identity)
+  platform/                 OS file locking primitives & Windows bundled/system tool PATH discovery
+  player/                   Player interface, PlayerState, PlayerEvent, MPVPlayer (JSON IPC), and FakePlayer
+  queue/                    Generic playback queue (prev/next, shuffle, repeat)
+  room/                     kaset-server HTTP/JSON client, lobby directory, external URL host validation
+  thumb/                    Thumbnail HTTP fetcher & disk cache returning JPEG bytes, file paths, or image.Image
+  update/                   Ed25519 manifest/package verifier, shared 12h check state, per-frontend asset lookup
+  version/                  Shared release version constant (version.Number) injected at build time
+  youtube/                  yt-dlp runner, search, playlists, browser-authenticated account playlists, audio prefetch
+internal/cli/               Cobra CLI subcommands (part of kaset; launches internal/tui when run interactively)
+internal/tui/               Bubble Tea terminal UI & terminal thumbnail renderers (Symbols, Kitty, Sixel)
+packaging/
+  dist-linux.sh             Builds separate kaset and kaset-gui Linux tarballs (amd64, arm64)
+  linux/                    Per-frontend tarball Makefiles and kaset-gui.desktop
+  windows/                  Builds separate Kaset-Setup and Kaset-GUI-Setup Windows x64 installers
 ```
 
-### Adaptations from Default Proposal
+---
 
-- **`internal/cli` stays outside `internal/core`:** Because `internal/cli` depends on `spf13/cobra` and launches `internal/tui` (both for default interactive `kaset` and `kaset thumbnail`), keeping `internal/cli` next to `internal/tui` ensures `internal/core/...` has zero CLI or TUI dependencies and `kaset-gui` does not pull in Cobra or Bubble Tea.
-- **`internal/core/i18n` and `internal/core/version` live inside `internal/core`:** The repository already includes full EN/TR localization (`v0.3.1`). Keeping `i18n` and `version` inside `internal/core` allows core errors, CLI/TUI views, and the upcoming GUI to share one translation catalog and one build-time version source (`github.com/kaset-player/kaset/internal/core/version.Number`).
+## 2. Subsystem Map
+
+| Subsystem | Package(s) | Notes |
+|---|---|---|
+| Playback contract & `mpv` IPC | `internal/core/player` | `Player` interface (`Load`, `Play`, `Pause`, `SetPaused`, `Seek`, `SeekTo`, `SetVolume`, `Stop`, `ShowText`, `RefreshState`, `State`, `Events`, `Close`). `MPVPlayer` (`mpv.go`, `ipc_linux.go`, `ipc_windows.go`) encapsulates all `mpv` flags, sockets/named pipes, and `room-input.conf` bindings. `FakePlayer` (`fake.go`) backs deterministic unit and room-sync tests. |
+| Room client & sync | `internal/core/room`, `internal/core/app/room*.go` | Connects to `kaset-server`, manages ReadyGate, drift seek correction, audio/video handoff, chat OSD via `Player.ShowText`, and Syncplay local-track matching. Streams `RoomEvent` (`status`, `state`, `chat`) over plain Go channels or callbacks. |
+| Prev/next cache & preloading | `internal/core/queue`, `internal/core/app/room_audio_cache.go`, `internal/core/youtube/prefetch.go` | Generic playback queue plus background `yt-dlp` audio prefetcher for active/previous/next room tracks. |
+| Downloads & orphan cleanup | `internal/core/download`, `internal/core/app/{download,clean}.go` | Concurrency-limited downloads, `DownloadEvent` channel streaming, public-first then browser-cookie fallback, and opt-in orphan cleanup (`local` tracks are never touched). |
+| Playlists & SQLite library | `internal/core/library`, `internal/core/app/{playlist,remote,local_media,lyrics}.go` | Tracks, local folders, streaming/offline playlists, YouTube playlist import/sync, M3U export, and `.lrc`/`.txt` sidecar lyrics. |
+| YouTube account playlists & cookies | `internal/core/config/settings.go`, `internal/core/youtube/account_playlist.go`, `internal/core/app/account_playlist.go` | Validates `cookies_from_browser`, passes `--cookies-from-browser` to `yt-dlp` without reading browser cookie databases directly, and caches playlist metadata for 24 hours. |
+| Thumbnails | `internal/core/thumb`, `internal/tui/thumb_render.go` | Core fetches, validates, and caches raw JPEG bytes/paths (`thumb.Fetch`, `thumb.Load`). Terminal escape rendering (`Symbols`, `Kitty`, `Sixel`) lives exclusively in `internal/tui`. |
+| Config, paths & device UUID | `internal/core/config` | XDG Base Directory / Windows `APPDATA` & `LOCALAPPDATA` paths, atomic `[ui]` setting persistence, and persistent `client-id` seed with per-origin HMAC-SHA256 derivation. |
+| Shared data schema guard | `internal/core/appdata` | Maintains `meta.json` (`schema_version`, `written_by`) in the shared data directory. Refuses with `*appdata.NewerSchemaError` (without touching `library.db` or `meta.json`) if written by a newer schema version; runs SQLite migrations when older. |
+| Single active frontend lock | `internal/core/lock` | Exclusive `frontend.lock` (`flock` on Unix, high-offset `LockFileEx` on Windows) recording `pid`, `frontend`, and `started_at` with automatic stale-lock takeover when the recorded PID is dead. Non-playback CLI subcommands (`version`, `update`, `doctor`, `search`, etc.) do not acquire the lock. |
+| MPRIS & update checks | `internal/core/mpris`, `internal/core/update`, `internal/core/app/{media,update}.go` | Per-frontend MPRIS bus name (`org.mpris.MediaPlayer2.kaset` vs `org.mpris.MediaPlayer2.kaset-gui`) and `Identity`. Update checks resolve per-frontend manifest artifacts while sharing `update_state.json` (`checked_at` and `notified_at`) so both frontends do not nag within the same 12-hour window. `kaset update` updates only `kaset`. |
+
+---
+
+## 3. Documented Adaptations from Initial Brief
+
+1. **`internal/cli` remains outside `internal/core`:** `internal/cli` uses `spf13/cobra`, launches `internal/tui` for default interactive `kaset` and `kaset thumbnail`, and embeds `kaset-server/roomcmd` for `kaset room serve`. Keeping `internal/cli` as part of the `kaset` frontend keeps `internal/core` and `kaset-gui` free of CLI and server dependencies.
+2. **`internal/core/i18n` and `internal/core/version` live inside `internal/core`:** Kaset already shipped full EN/TR localization in `v0.3.1`. Keeping `i18n` and `version` inside `internal/core` lets core errors, `kaset`, and `kaset-gui` share one translation catalog and one build-time version variable (`github.com/kaset-player/kaset/internal/core/version.Number`).
+3. **Artifact key backwards compatibility:** For `"kaset"`, `update.ResolveArtifactFor` checks `kaset-<os>-<arch>` first and falls back to `<os>-<arch>` (`linux-amd64`, `linux-arm64`, `windows-amd64`) so manifests remain compatible with existing `v0.3.0`/`v0.3.1` clients, while `"kaset-gui"` resolves strictly `kaset-gui-<os>-<arch>`.

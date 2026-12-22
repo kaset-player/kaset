@@ -12,7 +12,11 @@ Paketleri [Releases](https://github.com/kaset-player/kaset/releases) sayfasında
 
 **Linux** arşivini mimarine göre seç ve ayrı bir klasöre aç. Arşivin içindeki `make install` komutu hazır ikiliyi `/usr/local/bin/kaset` yoluna kurar. Yönetici izni olmadan kurmak için `make install PREFIX="$HOME/.local"` kullan. Başlangıçta Kaset `mpv`, `yt-dlp`, `ffmpeg` ve `ffprobe` için `PATH`’i kontrol eder. Bu araçları dağıtımının paket yöneticisinden kur. Sürümler ve ayrıntılar için `kaset doctor` komutunu kullan.
 
-**Windows x64** için sürümün `Kaset-Setup-*-x64.exe` kurucusunu çalıştır. İlk kurulumda internet gerekir. Kurucu `mpv`, `yt-dlp`, `FFmpeg`/`ffprobe`, `Deno` ve Vulkan yükleyicisini proje yayınlarından indirir ve SHA-256 ile doğrular. Kaset Başlat menüsünden açılır ve **Ayarlar → Uygulamalar** listesinden kaldırılabilir. Araçlar Kaset’in kendi kurulum dizinine konur; WinGet veya Microsoft Store kurulumu gerekmez.
+**Windows x64** için sürümün `Kaset-Setup-*-x64.exe` kurucusunu çalıştır. İlk kurulumda internet gerekir. Kurucu önce sistemde mevcut `mpv`, `yt-dlp` ve `FFmpeg`/`ffprobe` kurulumlarını denetler; yalnızca eksik olan araçları (gerektiğinde `Deno` ve Vulkan yükleyicisiyle birlikte) proje yayınlarından indirip SHA-256 ile doğrular. Kaset Başlat menüsünden açılır ve **Ayarlar → Uygulamalar** listesinden kaldırılabilir. Araçlar Kaset’in kendi kurulum dizinine konur; WinGet veya Microsoft Store kurulumu gerekmez.
+
+## Ön yüzler (`kaset` ve `kaset-gui`)
+
+`kaset` (TUI/CLI) ve `kaset-gui` (masaüstü arayüzü; şu anda hazırlık aşamasında iskelet paket) aynı Go çekirdeğini (`internal/core`) ve aynı yapılandırma/veri dizinini paylaşan iki ayrı pakettir; yan yana kurulabilirler ve aynı anda yalnızca biri oynatma/oda ön yüzü olarak çalışır (`kaset version`, `kaset doctor`, `kaset update` gibi oynatmaya dokunmayan CLI alt komutları her zaman çalışmaya devam eder). Paketlerden herhangi birini kaldırmak ortak yapılandırma, playlist ve indirilen müzik dosyalarını silmez.
 
 ## Derleme ve kullanım
 

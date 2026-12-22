@@ -12,7 +12,11 @@ Download packages from the **Assets** section on the [Releases](https://github.c
 
 For **Linux**, pick the archive matching your architecture and extract it into a separate folder. Running `make install` inside the archive installs the prebuilt binary to `/usr/local/bin/kaset`. To install without root privileges, run `make install PREFIX="$HOME/.local"`. On startup, Kaset checks `PATH` for `mpv`, `yt-dlp`, `ffmpeg`, and `ffprobe`. Install these tools from your distribution's package manager. Run `kaset doctor` for versions and details.
 
-For **Windows x64**, run the release's `Kaset-Setup-*-x64.exe` installer. Internet access is required for initial setup. The installer downloads `mpv`, `yt-dlp`, `FFmpeg`/`ffprobe`, `Deno`, and the Vulkan loader from upstream releases and verifies them with SHA-256. Kaset launches from the Start Menu and can be removed via **Settings → Apps**. Tools are kept inside Kaset's own install directory — no WinGet or Microsoft Store installation is required.
+For **Windows x64**, run the release's `Kaset-Setup-*-x64.exe` installer. Internet access is required for initial setup. The installer checks for existing `mpv`, `yt-dlp`, and `FFmpeg`/`ffprobe` installations first, downloading and SHA-256-verifying only the missing tools (along with `Deno` and the Vulkan loader when needed). Kaset launches from the Start Menu and can be removed via **Settings → Apps**. Tools are kept inside Kaset's own install directory — no WinGet or Microsoft Store installation is required.
+
+## Frontends (`kaset` and `kaset-gui`)
+
+`kaset` (TUI/CLI) and `kaset-gui` (desktop GUI, currently a stub package in preparation) are separate packages that share one Go core (`internal/core`) and one configuration/data directory; both can be installed side by side, and only one playback/room frontend runs at a time (non-playback CLI commands such as `kaset version`, `kaset doctor`, and `kaset update` remain usable at any time). Uninstalling either package leaves your shared configuration, playlists, and downloaded music intact.
 
 ## Building and usage
 
