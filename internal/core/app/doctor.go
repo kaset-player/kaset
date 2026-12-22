@@ -124,3 +124,12 @@ func MissingPlaybackTools() []string {
 	}
 	return missing
 }
+
+// CheckPlaybackTools verifies that required external media tools (mpv, yt-dlp, ffmpeg, ffprobe)
+// are discoverable on PATH. Both frontends share this startup check.
+func CheckPlaybackTools() error {
+	if missing := MissingPlaybackTools(); len(missing) != 0 {
+		return i18n.Errorf("cli.missing_tools", strings.Join(missing, ", "))
+	}
+	return nil
+}

@@ -15,10 +15,27 @@ import (
 	"unsafe"
 )
 
-//go:embed install.ps1 kaset.exe
+//go:embed install.ps1 payload.exe
 var payload embed.FS
 
-var release = "development"
+var (
+	release = "development"
+	target  = "kaset"
+)
+
+func displayName() string {
+	if target == "kaset-gui" {
+		return "Kaset GUI"
+	}
+	return "Kaset"
+}
+
+func exeFilename() string {
+	if target == "kaset-gui" {
+		return "kaset-gui.exe"
+	}
+	return "kaset.exe"
+}
 
 func isTurkish() bool {
 	k32 := syscall.NewLazyDLL("kernel32.dll")
@@ -36,6 +53,7 @@ func isTurkish() bool {
 
 func main() {
 	tr := isTurkish()
+	name := displayName()
 	if err := install(context.Background(), tr); err != nil {
 		if tr {
 			fmt.Fprintln(os.Stderr, "Kurulum hatası:", err)
@@ -48,9 +66,9 @@ func main() {
 		os.Exit(1)
 	}
 	if tr {
-		fmt.Print("Kurulum tamamlandı. Başlat menüsünden Kaset'i açabilirsin. Kapatmak için Enter tuşuna bas.")
+		fmt.Printf("Kurulum tamamlandı. Başlat menüsünden %s uygulamasını açabilirsin. Kapatmak için Enter tuşuna bas.", name)
 	} else {
-		fmt.Print("Installation complete. You can open Kaset from the Start Menu. Press Enter to close.")
+		fmt.Printf("Installation complete. You can open %s from the Start Menu. Press Enter to close.", name)
 	}
 	_, _ = bufio.NewReader(os.Stdin).ReadString('\n')
 }
@@ -68,18 +86,25 @@ func install(ctx context.Context, tr bool) error {
 		return err
 	}
 	defer func() { _ = os.RemoveAll(stage) }()
-	for _, name := range []string{"install.ps1", "kaset.exe"} {
-		data, err := payload.ReadFile(name)
-		if err != nil {
-			return err
-		}
-		if err := os.WriteFile(filepath.Join(stage, name), data, 0o600); err != nil {
-			return err
-		}
+
+	scriptData, err := payload.ReadFile("install.ps1")
+	if err != nil {
+		return err
 	}
+	if err := os.WriteFile(filepath.Join(stage, "install.ps1"), scriptData, 0o600); err != nil {
+		return err
+	}
+	binData, err := payload.ReadFile("payload.exe")
+	if err != nil {
+		return err
+	}
+	if err := os.WriteFile(filepath.Join(stage, exeFilename()), binData, 0o600); err != nil {
+		return err
+	}
+
 	powershell := filepath.Join(root, "System32", "WindowsPowerShell", "v1.0", "powershell.exe")
 	cmd := exec.CommandContext(ctx, powershell, "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
-		"-File", filepath.Join(stage, "install.ps1"), "-Version", release)
+		"-File", filepath.Join(stage, "install.ps1"), "-Version", release, "-Target", target)
 	cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
 	return cmd.Run()
 }

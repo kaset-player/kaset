@@ -1,0 +1,9 @@
+.PHONY: install
+
+PREFIX ?= /usr/local
+BINDIR ?= $(PREFIX)/bin
+DATADIR ?= $(PREFIX)/share
+
+install:
+	install -Dm755 bin/kaset-gui "$(DESTDIR)$(BINDIR)/kaset-gui"
+	install -Dm644 share/applications/kaset-gui.desktop "$(DESTDIR)$(DATADIR)/applications/kaset-gui.desktop"

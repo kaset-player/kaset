@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"strings"
 
 	"github.com/spf13/cobra"
 
@@ -50,8 +49,8 @@ func Execute(ctx context.Context, service *app.Service) int {
 			if err := service.CheckDataDir(cmd.Context()); err != nil {
 				return err
 			}
-			if missing := app.MissingPlaybackTools(); len(missing) != 0 {
-				return i18n.Errorf("cli.missing_tools", strings.Join(missing, ", "))
+			if err := app.CheckPlaybackTools(); err != nil {
+				return err
 			}
 			return tui.Run(cmd.Context(), service)
 		},
