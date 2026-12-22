@@ -53,14 +53,30 @@ func (s *Service) CheckUpdate(ctx context.Context, force bool) (update.CheckResu
 	if err != nil {
 		return update.CheckResult{}, err
 	}
-	checker := &update.Checker{StatePath: statePath}
+	checker := &update.Checker{
+		Frontend:  s.Frontend(),
+		StatePath: statePath,
+	}
 	return checker.Check(ctx, version.Number, force)
 }
 
-// CheckUpdateNotice runs a background update check and returns a TUI banner if applicable.
+// CheckUpdateNotice runs a background update check for this service's frontend and returns a notice banner
+// at most once per 12-hour check window across frontends sharing update_state.json.
 func (s *Service) CheckUpdateNotice(ctx context.Context) (UpdateNotice, bool) {
-	res, err := s.CheckUpdate(ctx, false)
-	if err != nil || !res.Available || res.Skipped || res.Manifest == nil {
+	settings, err := loadSettings()
+	if err != nil || settings.Update.Mode == "off" {
+		return UpdateNotice{}, false
+	}
+	statePath, err := updateStatePath()
+	if err != nil {
+		return UpdateNotice{}, false
+	}
+	checker := &update.Checker{
+		Frontend:  s.Frontend(),
+		StatePath: statePath,
+	}
+	res, notify, err := checker.CheckNotice(ctx, version.Number)
+	if err != nil || !notify || res.Manifest == nil {
 		return UpdateNotice{}, false
 	}
 	critical := res.Manifest.Severity == "critical"
@@ -137,13 +153,16 @@ func (s *Service) PeerWarning(serverVersion string) string {
 	return i18n.T("app.peer_warn_msg", label)
 }
 
-// ApplyUpdate downloads, verifies, and applies the latest signed release according to install kind.
+// ApplyUpdate downloads, verifies, and applies the latest signed kaset TUI/CLI release according to install kind.
 func (s *Service) ApplyUpdate(ctx context.Context, out io.Writer) error {
+	if s.Frontend() != FrontendTUI {
+		return i18n.Err("update_frontend.cli_only_kaset")
+	}
 	res, err := s.CheckUpdate(ctx, true)
 	if err != nil {
 		return err
 	}
-	if !res.Available || res.Manifest == nil {
+	if !res.Available || res.Manifest == nil || res.Artifact == nil {
 		_, _ = fmt.Fprint(out, i18n.T("app.update_up_to_date", version.Number))
 		return nil
 	}
@@ -151,7 +170,7 @@ func (s *Service) ApplyUpdate(ctx context.Context, out io.Writer) error {
 	if err != nil {
 		return err
 	}
-	kind := update.DetectInstallKind(exe, version.Number)
+	kind := update.DetectFrontendInstallKind(exe, FrontendTUI, version.Number)
 	switch kind {
 	case update.InstallDev:
 		_, _ = fmt.Fprint(out, i18n.T("app.update_dev_build", res.Manifest.Version))
@@ -160,11 +179,7 @@ func (s *Service) ApplyUpdate(ctx context.Context, out io.Writer) error {
 		_, _ = fmt.Fprint(out, i18n.T("app.update_external_managed", res.Manifest.Version, update.InstallHint(kind)))
 		return nil
 	}
-	platformKey := update.CurrentPlatformKey()
-	art, ok := res.Manifest.Artifacts[platformKey]
-	if !ok {
-		return i18n.Errorf("app.update_platform_missing", platformKey)
-	}
+	art := *res.Artifact
 	tmpDir, err := os.MkdirTemp("", "kaset-update-*")
 	if err != nil {
 		return err
@@ -183,8 +198,8 @@ func (s *Service) ApplyUpdate(ctx context.Context, out io.Writer) error {
 		return nil
 	}
 
-	candidate := filepath.Join(tmpDir, "kaset")
-	if err := update.ExtractBinaryFromTarGz(downloaded, candidate); err != nil {
+	candidate := filepath.Join(tmpDir, FrontendTUI)
+	if err := update.ExtractBinaryForFrontend(downloaded, FrontendTUI, candidate); err != nil {
 		return err
 	}
 	if err := update.ApplyBinary(ctx, exe, candidate); err != nil {

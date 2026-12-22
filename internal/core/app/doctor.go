@@ -40,7 +40,7 @@ func (s *Service) Doctor(ctx context.Context) (DoctorReport, error) {
 		return DoctorReport{}, err
 	}
 	exe, _ := os.Executable()
-	kind := update.DetectInstallKind(exe, version.Number)
+	kind := update.DetectFrontendInstallKind(exe, s.Frontend(), version.Number)
 	report := DoctorReport{
 		Version:     version.Number,
 		InstallKind: string(kind),

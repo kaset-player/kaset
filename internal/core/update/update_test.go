@@ -74,6 +74,9 @@ func TestCheckerVerifyETagExpirySkipAndDowngrade(t *testing.T) {
 	statePath := filepath.Join(t.TempDir(), "update_state.json")
 	curNow := now
 	checker := &Checker{
+		Frontend:       "kaset",
+		GOOS:           "linux",
+		GOARCH:         "amd64",
 		ManifestURL:    srv.URL + "/latest.json",
 		Keys:           []ed25519.PublicKey{pub},
 		StatePath:      statePath,
@@ -183,5 +186,101 @@ func TestDownloadAndVerifyArtifact(t *testing.T) {
 	// Disallowed host fails when allowLocal is false.
 	if AllowedDownloadURL("https://evil.example.com/kaset.tar.gz", false) {
 		t.Fatal("AllowedDownloadURL accepted untrusted host")
+	}
+}
+
+func TestPerFrontendAssetSelectionAndSharedCheckTimestampNoDoubleNag(t *testing.T) {
+	pub, priv, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Date(2026, 12, 18, 10, 0, 0, 0, time.UTC)
+
+	makeManifest := func(withGUI bool) ([]byte, []byte) {
+		arts := map[string]Artifact{
+			"linux-amd64": {
+				URL:    "https://github.com/kaset-player/kaset/releases/download/v0.4.0/kaset-0.4.0-linux-amd64.tar.gz",
+				SHA256: "1111111111111111111111111111111111111111111111111111111111111111",
+				Size:   1024,
+			},
+		}
+		if withGUI {
+			arts["kaset-gui-linux-amd64"] = Artifact{
+				URL:    "https://github.com/kaset-player/kaset/releases/download/v0.4.0/kaset-gui-0.4.0-linux-amd64.tar.gz",
+				SHA256: "2222222222222222222222222222222222222222222222222222222222222222",
+				Size:   2048,
+			}
+		}
+		m := Manifest{
+			Schema:      1,
+			Channel:     "stable",
+			Version:     "0.4.0",
+			PublishedAt: now.Add(-time.Hour),
+			ExpiresAt:   now.Add(30 * 24 * time.Hour),
+			Severity:    "recommended",
+			Artifacts:   arts,
+		}
+		data, _ := json.Marshal(m)
+		return data, ed25519.Sign(priv, data)
+	}
+
+	fetches := 0
+	curData, curSig := makeManifest(false)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/latest.json":
+			fetches++
+			_, _ = w.Write(curData)
+		case "/latest.json.sig":
+			_, _ = w.Write(curSig)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+
+	statePath := filepath.Join(t.TempDir(), "update_state.json")
+	curNow := now
+	newChecker := func(frontend string) *Checker {
+		return &Checker{
+			Frontend:       frontend,
+			GOOS:           "linux",
+			GOARCH:         "amd64",
+			ManifestURL:    srv.URL + "/latest.json",
+			Keys:           []ed25519.PublicKey{pub},
+			StatePath:      statePath,
+			Now:            func() time.Time { return curNow },
+			AllowLocalHTTP: true,
+		}
+	}
+
+	// 1. Manifest without kaset-gui asset: available for kaset, NOT available for kaset-gui.
+	guiRes, err := newChecker("kaset-gui").Check(context.Background(), "0.3.1", false)
+	if err != nil || guiRes.Available {
+		t.Fatalf("kaset-gui must not match TUI-only artifact: %+v err=%v", guiRes, err)
+	}
+	if fetches != 1 {
+		t.Fatalf("expected 1 network fetch, got %d", fetches)
+	}
+	// Shared timestamp avoids a second network hit when kaset checks 2 minutes later.
+	curNow = now.Add(2 * time.Minute)
+	tuiRes, err := newChecker("kaset").Check(context.Background(), "0.3.1", false)
+	if err != nil || !tuiRes.Available || !tuiRes.FromCache || fetches != 1 || tuiRes.ArtifactKey != "linux-amd64" {
+		t.Fatalf("expected cached TUI match without second network fetch: %+v fetches=%d err=%v", tuiRes, fetches, err)
+	}
+
+	// 2. Manifest with both assets: after 13h, kaset checks & notifies once; kaset-gui does NOT nag 5m later.
+	curData, curSig = makeManifest(true)
+	curNow = now.Add(13 * time.Hour)
+	res1, notify1, err := newChecker("kaset").CheckNotice(context.Background(), "0.3.1")
+	if err != nil || !notify1 || res1.ArtifactKey != "linux-amd64" {
+		t.Fatalf("expected kaset to notify once, got notify=%t res=%+v err=%v", notify1, res1, err)
+	}
+	curNow = curNow.Add(5 * time.Minute)
+	fetchesBeforeGUI := fetches
+	res2, notify2, err := newChecker("kaset-gui").CheckNotice(context.Background(), "0.3.1")
+	if err != nil || notify2 || !res2.Available || res2.ArtifactKey != "kaset-gui-linux-amd64" || fetches != fetchesBeforeGUI {
+		t.Fatalf("expected kaset-gui to resolve its own asset from cache without nagging again: notify=%t res=%+v fetches=%d/%d err=%v",
+			notify2, res2, fetches, fetchesBeforeGUI, err)
 	}
 }

@@ -108,7 +108,7 @@ func (s *Service) playSources(ctx context.Context, sources []string) error {
 	states := make(chan MediaState, 1)
 	actions := make(chan MediaAction, 16)
 	go func() {
-		_ = RunMedia(mediaCtx, states, func(action MediaAction) {
+		_ = s.RunMedia(mediaCtx, states, func(action MediaAction) {
 			select {
 			case actions <- action:
 			case <-mediaCtx.Done():

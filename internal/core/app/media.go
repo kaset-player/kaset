@@ -13,12 +13,38 @@ type MediaState = mpris.State
 // MediaAction is an action requested by a desktop media controller.
 type MediaAction = mpris.Action
 
-// RunMedia publishes state and forwards media key requests until ctx ends.
-func RunMedia(ctx context.Context, state <-chan MediaState, action func(MediaAction)) error {
+// MediaConfigFor returns the MPRIS bus name and identity for the given frontend.
+func MediaConfigFor(frontend string) mpris.Config {
+	switch frontend {
+	case FrontendGUI:
+		return mpris.Config{
+			BusName:  "org.mpris.MediaPlayer2.kaset-gui",
+			Identity: "Kaset GUI",
+		}
+	case "", FrontendTUI:
+		return mpris.Config{
+			BusName:  "org.mpris.MediaPlayer2.kaset",
+			Identity: "kaset",
+		}
+	default:
+		return mpris.Config{
+			BusName:  frontend,
+			Identity: frontend,
+		}
+	}
+}
+
+// RunMedia publishes state and forwards media key requests under this service's frontend MPRIS identity.
+func (s *Service) RunMedia(ctx context.Context, state <-chan MediaState, action func(MediaAction)) error {
+	return RunMediaWithConfig(ctx, MediaConfigFor(s.Frontend()), state, action)
+}
+
+// RunMediaWithConfig publishes state and forwards media key requests using an explicit MPRIS config.
+func RunMediaWithConfig(ctx context.Context, cfg mpris.Config, state <-chan MediaState, action func(MediaAction)) error {
 	if runtime.GOOS == "windows" {
 		return nil
 	}
-	server, err := mpris.Start(ctx, action)
+	server, err := mpris.Start(ctx, cfg, action)
 	if err != nil || server == nil {
 		return err
 	}

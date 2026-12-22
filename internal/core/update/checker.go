@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"strings"
 	"time"
 
 	protocol "github.com/kaset-player/kaset-protocol"
@@ -13,8 +14,11 @@ import (
 	"github.com/kaset-player/kaset/internal/core/i18n"
 )
 
-// Checker fetches and verifies signed release manifests with ETag caching.
+// Checker fetches and verifies signed release manifests with ETag and shared 12-hour state caching.
 type Checker struct {
+	Frontend       string
+	GOOS           string
+	GOARCH         string
 	ManifestURL    string
 	Keys           []ed25519.PublicKey
 	StatePath      string
@@ -24,17 +28,27 @@ type Checker struct {
 	AllowLocalHTTP bool
 }
 
-// CheckResult describes the outcome of an update check.
+// CheckResult describes the outcome of an update check for a specific frontend.
 type CheckResult struct {
+	Frontend       string
 	CurrentVersion string
 	Available      bool
 	Manifest       *Manifest
+	ArtifactKey    string
+	Artifact       *Artifact
 	Skipped        bool
 	FromCache      bool
 }
 
-// Check queries the release manifest when due (or when force is true) and updates local state.
-func (c *Checker) Check(ctx context.Context, currentVersion string, force bool) (CheckResult, error) {
+func (c *Checker) frontendName() string {
+	f := strings.TrimSpace(c.Frontend)
+	if f == "" {
+		return "kaset"
+	}
+	return f
+}
+
+func (c *Checker) nowAndInterval() (time.Time, time.Duration) {
 	now := time.Now()
 	if c.Now != nil {
 		now = c.Now()
@@ -43,9 +57,16 @@ func (c *Checker) Check(ctx context.Context, currentVersion string, force bool) 
 	if interval <= 0 {
 		interval = DefaultCheckInterval
 	}
+	return now, interval
+}
+
+// Check queries the release manifest when due (or when force is true) and updates shared local state.
+func (c *Checker) Check(ctx context.Context, currentVersion string, force bool) (CheckResult, error) {
+	now, interval := c.nowAndInterval()
+	frontend := c.frontendName()
 	st, _ := LoadState(c.StatePath)
 	if !force && !ShouldCheck(st, now, interval) {
-		return buildCheckResult(st, currentVersion, now, true), nil
+		return buildCheckResult(st, currentVersion, frontend, c.GOOS, c.GOARCH, now, true), nil
 	}
 	manifestURL := c.ManifestURL
 	if manifestURL == "" {
@@ -78,7 +99,7 @@ func (c *Checker) Check(ctx context.Context, currentVersion string, force bool) 
 		if c.StatePath != "" {
 			_ = SaveState(c.StatePath, st)
 		}
-		return buildCheckResult(st, currentVersion, now, true), nil
+		return buildCheckResult(st, currentVersion, frontend, c.GOOS, c.GOARCH, now, true), nil
 	}
 	if res.StatusCode != http.StatusOK {
 		return CheckResult{}, i18n.Errorf("update.server_http", res.StatusCode)
@@ -107,7 +128,26 @@ func (c *Checker) Check(ctx context.Context, currentVersion string, force bool) 
 	if c.StatePath != "" {
 		_ = SaveState(c.StatePath, st)
 	}
-	return buildCheckResult(st, currentVersion, now, false), nil
+	return buildCheckResult(st, currentVersion, frontend, c.GOOS, c.GOARCH, now, false), nil
+}
+
+// CheckNotice performs a throttled background update check for this frontend and suppresses
+// duplicate non-critical notifications across frontends sharing StatePath within the check interval.
+func (c *Checker) CheckNotice(ctx context.Context, currentVersion string) (CheckResult, bool, error) {
+	now, interval := c.nowAndInterval()
+	res, err := c.Check(ctx, currentVersion, false)
+	if err != nil || !res.Available || res.Skipped || res.Manifest == nil {
+		return res, false, err
+	}
+	st, _ := LoadState(c.StatePath)
+	if res.Manifest.Severity != "critical" && !st.NotifiedAt.IsZero() && now.Sub(st.NotifiedAt) < interval {
+		return res, false, nil
+	}
+	st.NotifiedAt = now.UTC()
+	if c.StatePath != "" {
+		_ = SaveState(c.StatePath, st)
+	}
+	return res, true, nil
 }
 
 // Skip records a version to suppress non-critical update banners.
@@ -159,8 +199,12 @@ func fetchBytes(ctx context.Context, client *http.Client, rawURL string, maxSize
 	return io.ReadAll(io.LimitReader(res.Body, maxSize))
 }
 
-func buildCheckResult(st CheckState, currentVersion string, now time.Time, fromCache bool) CheckResult {
-	res := CheckResult{CurrentVersion: currentVersion, FromCache: fromCache}
+func buildCheckResult(st CheckState, currentVersion, frontend, goos, goarch string, now time.Time, fromCache bool) CheckResult {
+	res := CheckResult{
+		Frontend:       frontend,
+		CurrentVersion: currentVersion,
+		FromCache:      fromCache,
+	}
 	if st.Manifest == nil || !now.Before(st.Manifest.ExpiresAt) {
 		return res
 	}
@@ -170,7 +214,13 @@ func buildCheckResult(st CheckState, currentVersion string, now time.Time, fromC
 	if err != nil || cmp <= 0 {
 		return res
 	}
+	art, key, ok := ResolveArtifactFor(m, frontend, goos, goarch)
+	if !ok {
+		return res
+	}
 	res.Available = true
+	res.ArtifactKey = key
+	res.Artifact = &art
 	if m.Severity != "critical" && st.SkippedVersion == m.Version {
 		res.Skipped = true
 	}

@@ -570,7 +570,11 @@ room_members_count = "%s%s · %d online"
 
 [mpris]
 invalid_volume = "invalid volume level"
-name_unavailable = "could not acquire kaset media session name"
+name_unavailable = "could not acquire media session name"
+bus_name_invalid = "invalid MPRIS bus name: %s"
+
+[update_frontend]
+cli_only_kaset = "CLI self-update only updates kaset"
 
 [appdata]
 newer_schema = "data directory uses schema version %d, which is newer than this binary supports (version %d); please update kaset first"

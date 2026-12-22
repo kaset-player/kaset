@@ -170,7 +170,7 @@ func Run(ctx context.Context, service *app.Service) error {
 	}
 	program = tea.NewProgram(model, tea.WithContext(ctx), tea.WithAltScreen(), tea.WithMouseCellMotion())
 	go func() {
-		_ = app.RunMedia(ctx, model.media, func(action app.MediaAction) { program.Send(action) })
+		_ = service.RunMedia(ctx, model.media, func(action app.MediaAction) { program.Send(action) })
 	}()
 	_, err = program.Run()
 	cancel()

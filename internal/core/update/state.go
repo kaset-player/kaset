@@ -16,9 +16,10 @@ import (
 // DefaultCheckInterval is the minimum interval between automatic background checks.
 const DefaultCheckInterval = 12 * time.Hour
 
-// CheckState persists the last verified manifest, ETag, and skipped version.
+// CheckState persists the shared last-checked timestamp, ETag, notification timestamp, and skipped version.
 type CheckState struct {
 	CheckedAt      time.Time `json:"checked_at,omitempty"`
+	NotifiedAt     time.Time `json:"notified_at,omitempty"`
 	ETag           string    `json:"etag,omitempty"`
 	SkippedVersion string    `json:"skipped_version,omitempty"`
 	Manifest       *Manifest `json:"manifest,omitempty"`

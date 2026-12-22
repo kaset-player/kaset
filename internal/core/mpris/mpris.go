@@ -1,4 +1,4 @@
-// Package mpris exposes kaset playback over the desktop session bus.
+// Package mpris exposes playback over the desktop D-Bus session bus.
 package mpris
 
 import (
@@ -19,6 +19,57 @@ const (
 	iface  = base + ".Player"
 	object = dbus.ObjectPath("/org/mpris/MediaPlayer2")
 )
+
+// Config parameterizes the MPRIS D-Bus bus name and desktop identity per frontend.
+type Config struct {
+	BusName  string
+	Identity string
+}
+
+// BusNameFor builds the full org.mpris.MediaPlayer2.<frontend> bus name.
+func BusNameFor(frontend string) (string, error) {
+	frontend = strings.TrimSpace(frontend)
+	if strings.HasPrefix(frontend, base+".") {
+		suffix := strings.TrimPrefix(frontend, base+".")
+		if validBusLabel(suffix) {
+			return frontend, nil
+		}
+		return "", i18n.Errorf("mpris.bus_name_invalid", frontend)
+	}
+	if !validBusLabel(frontend) {
+		return "", i18n.Errorf("mpris.bus_name_invalid", frontend)
+	}
+	return base + "." + frontend, nil
+}
+
+func validBusLabel(label string) bool {
+	if label == "" {
+		return false
+	}
+	for i, r := range label {
+		alpha := (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') || r == '_' || r == '-'
+		digit := r >= '0' && r <= '9'
+		if i == 0 && !alpha {
+			return false
+		}
+		if !alpha && !digit {
+			return false
+		}
+	}
+	return true
+}
+
+func normalizeConfig(cfg Config) (Config, error) {
+	busName, err := BusNameFor(cfg.BusName)
+	if err != nil {
+		return Config{}, err
+	}
+	identity := strings.TrimSpace(cfg.Identity)
+	if identity == "" {
+		identity = strings.TrimPrefix(busName, base+".")
+	}
+	return Config{BusName: busName, Identity: identity}, nil
+}
 
 // State is the currently published playback state.
 type State struct {
@@ -58,8 +109,12 @@ type Server struct {
 	last State
 }
 
-// Start opens a media endpoint if a desktop session bus is available.
-func Start(ctx context.Context, send func(Action)) (*Server, error) {
+// Start opens a media endpoint with the given per-frontend Config if a desktop session bus is available.
+func Start(ctx context.Context, cfg Config, send func(Action)) (*Server, error) {
+	resolved, err := normalizeConfig(cfg)
+	if err != nil {
+		return nil, err
+	}
 	if os.Getenv("DBUS_SESSION_BUS_ADDRESS") == "" {
 		return nil, nil
 	}
@@ -70,20 +125,20 @@ func Start(ctx context.Context, send func(Action)) (*Server, error) {
 	if err != nil {
 		return nil, err
 	}
-	server, err := export(conn, send)
+	server, err := export(conn, resolved, send)
 	if err != nil {
 		_ = conn.Close()
 	}
 	return server, err
 }
 
-func export(conn *dbus.Conn, send func(Action)) (*Server, error) {
+func export(conn *dbus.Conn, cfg Config, send func(Action)) (*Server, error) {
 	api := controls{send}
 	emits := func(value any) *prop.Prop { return &prop.Prop{Value: value, Emit: prop.EmitTrue} }
 	static := func(value any) *prop.Prop { return &prop.Prop{Value: value, Emit: prop.EmitConst} }
 	properties := prop.Map{
 		base: {
-			"Identity": static("kaset"), "CanQuit": static(false), "CanRaise": static(false),
+			"Identity": static(cfg.Identity), "CanQuit": static(false), "CanRaise": static(false),
 			"HasTrackList": static(false), "SupportedUriSchemes": static([]string{"file", "https"}),
 			"SupportedMimeTypes": static([]string{"audio/opus", "audio/mp4", "audio/mpeg"}),
 		},
@@ -122,13 +177,12 @@ func export(conn *dbus.Conn, send func(Action)) (*Server, error) {
 	if err := conn.Export(introspect.NewIntrospectable(node), object, "org.freedesktop.DBus.Introspectable"); err != nil {
 		return nil, err
 	}
-	name := base + ".kaset"
-	reply, err := conn.RequestName(name, dbus.NameFlagDoNotQueue)
+	reply, err := conn.RequestName(cfg.BusName, dbus.NameFlagDoNotQueue)
 	if err != nil {
 		return nil, err
 	}
 	if reply != dbus.RequestNameReplyPrimaryOwner {
-		reply, err = conn.RequestName(name+".instance"+strconv.Itoa(os.Getpid()), dbus.NameFlagDoNotQueue)
+		reply, err = conn.RequestName(cfg.BusName+".instance"+strconv.Itoa(os.Getpid()), dbus.NameFlagDoNotQueue)
 		if err != nil {
 			return nil, err
 		}

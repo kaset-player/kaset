@@ -34,16 +34,24 @@ const (
 // ErrPermission indicates elevated privileges are required to replace the binary.
 var ErrPermission = i18n.Err("update.permission_denied")
 
-// DetectInstallKind classifies the running executable's installation mode.
+// DetectInstallKind classifies the running executable's installation mode for the default kaset binary.
 func DetectInstallKind(exePath, ver string) InstallKind {
+	return DetectFrontendInstallKind(exePath, "kaset", ver)
+}
+
+// DetectFrontendInstallKind classifies the running executable's installation mode for frontend.
+func DetectFrontendInstallKind(exePath, frontend, ver string) InstallKind {
 	if strings.EqualFold(strings.TrimSpace(ver), "dev") || ver == "" {
 		return InstallDev
+	}
+	if frontend == "" {
+		frontend = "kaset"
 	}
 	clean := filepath.Clean(exePath)
 	if runtime.GOOS == "windows" {
 		return InstallWindowsUser
 	}
-	if clean == "/usr/bin/kaset" {
+	if clean == "/usr/bin/"+frontend {
 		return InstallArchPacman
 	}
 	if strings.HasPrefix(clean, "/usr/local/") || strings.HasPrefix(clean, "/opt/") {
@@ -71,6 +79,34 @@ func InstallHint(kind InstallKind) string {
 // CurrentPlatformKey returns the manifest artifact key for this OS/architecture.
 func CurrentPlatformKey() string {
 	return runtime.GOOS + "-" + runtime.GOARCH
+}
+
+// CandidateArtifactKeys returns the ordered manifest artifact keys for frontend on goos/goarch.
+// For "kaset", it checks "kaset-<os>-<arch>" first and falls back to "<os>-<arch>".
+// For any other frontend (such as "kaset-gui"), it checks only "<frontend>-<os>-<arch>".
+func CandidateArtifactKeys(frontend, goos, goarch string) []string {
+	if goos == "" {
+		goos = runtime.GOOS
+	}
+	if goarch == "" {
+		goarch = runtime.GOARCH
+	}
+	platform := goos + "-" + goarch
+	frontend = strings.TrimSpace(frontend)
+	if frontend == "" || frontend == "kaset" {
+		return []string{"kaset-" + platform, platform}
+	}
+	return []string{frontend + "-" + platform}
+}
+
+// ResolveArtifactFor looks up the release artifact matching frontend on goos/goarch.
+func ResolveArtifactFor(m Manifest, frontend, goos, goarch string) (Artifact, string, bool) {
+	for _, key := range CandidateArtifactKeys(frontend, goos, goarch) {
+		if art, ok := m.Artifacts[key]; ok {
+			return art, key, true
+		}
+	}
+	return Artifact{}, "", false
 }
 
 // DownloadAndVerify downloads an artifact and its .sig file, verifying exact size, SHA-256, and Ed25519 signature.
@@ -127,6 +163,14 @@ func DownloadAndVerify(ctx context.Context, art Artifact, keys []ed25519.PublicK
 
 // ExtractBinaryFromTarGz extracts bin/kaset from a verified Linux release archive into destPath.
 func ExtractBinaryFromTarGz(archivePath, destPath string) error {
+	return ExtractBinaryForFrontend(archivePath, "kaset", destPath)
+}
+
+// ExtractBinaryForFrontend extracts bin/<frontend> (or <frontend>) from a verified Linux release archive.
+func ExtractBinaryForFrontend(archivePath, frontend, destPath string) error {
+	if frontend == "" {
+		frontend = "kaset"
+	}
 	f, err := os.Open(archivePath)
 	if err != nil {
 		return err
@@ -138,6 +182,7 @@ func ExtractBinaryFromTarGz(archivePath, destPath string) error {
 	}
 	defer func() { _ = gz.Close() }()
 	tr := tar.NewReader(gz)
+	wantBin := filepath.Join("bin", frontend)
 	for {
 		hdr, err := tr.Next()
 		if errors.Is(err, io.EOF) {
@@ -147,7 +192,7 @@ func ExtractBinaryFromTarGz(archivePath, destPath string) error {
 			return i18n.Errorf("update.tar_read", err)
 		}
 		clean := filepath.Clean(hdr.Name)
-		if hdr.Typeflag == tar.TypeReg && (clean == "bin/kaset" || clean == "kaset") {
+		if hdr.Typeflag == tar.TypeReg && (clean == wantBin || clean == frontend) {
 			if hdr.Size <= 0 || hdr.Size > 128<<20 {
 				return i18n.Err("update.binary_size_invalid")
 			}

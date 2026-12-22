@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"errors"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -74,5 +75,20 @@ func TestPeerBlockRequiresCriticalAndWarnsBeforeDisconnect(t *testing.T) {
 	err = svc.followRoom(context.Background(), client, func(s string) { gotStatus = s }, nil, nil, nil, nil)
 	if !errors.Is(err, ErrPeerBlocked) || !strings.Contains(gotStatus, "0.2.0") {
 		t.Fatalf("expected ErrPeerBlocked with warning status, got err=%v status=%q", err, gotStatus)
+	}
+}
+
+func TestApplyUpdateRejectsNonKasetFrontendAndMediaConfigPerFrontend(t *testing.T) {
+	guiSvc := NewForFrontend(nil, FrontendGUI)
+	if err := guiSvc.ApplyUpdate(context.Background(), io.Discard); err == nil {
+		t.Fatal("expected ApplyUpdate to refuse non-kaset frontend")
+	}
+	tuiCfg := MediaConfigFor(FrontendTUI)
+	guiCfg := MediaConfigFor(FrontendGUI)
+	if tuiCfg.BusName != "org.mpris.MediaPlayer2.kaset" || tuiCfg.Identity != "kaset" {
+		t.Fatalf("unexpected TUI MPRIS config: %+v", tuiCfg)
+	}
+	if guiCfg.BusName != "org.mpris.MediaPlayer2.kaset-gui" || guiCfg.Identity == tuiCfg.Identity {
+		t.Fatalf("unexpected GUI MPRIS config: %+v", guiCfg)
 	}
 }

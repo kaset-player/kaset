@@ -570,7 +570,11 @@ room_members_count = "%s%s · %d kişi"
 
 [mpris]
 invalid_volume = "geçersiz ses seviyesi"
-name_unavailable = "kaset medya oturumu adı alınamadı"
+name_unavailable = "medya oturumu adı alınamadı"
+bus_name_invalid = "geçersiz MPRIS veri yolu adı: %s"
+
+[update_frontend]
+cli_only_kaset = "komut satırı güncellemesi yalnızca kaset istemcisini günceller"
 
 [appdata]
 newer_schema = "veri dizini şema sürüm %d kullanıyor; bu ikili en fazla sürüm %d destekliyor, lütfen önce kaset'i güncelle"
