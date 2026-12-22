@@ -11,7 +11,6 @@ import (
 	"github.com/kaset-player/kaset/internal/core/app"
 	"github.com/kaset-player/kaset/internal/core/i18n"
 	"github.com/kaset-player/kaset/internal/core/library"
-	"github.com/kaset-player/kaset/internal/core/player"
 	"github.com/kaset-player/kaset/internal/core/youtube"
 )
 
@@ -441,7 +440,7 @@ func (m *dashboard) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case endedMsg:
 		if msg.id == m.playID {
 			m.playing, m.current, m.position = nil, youtube.Result{}, 0
-			if errors.Is(msg.err, player.ErrMediaUnavailable) {
+			if errors.Is(msg.err, app.ErrMediaUnavailable) {
 				m.playFailures++
 				items, _ := m.queue.Items()
 				if m.playFailures < len(items) {

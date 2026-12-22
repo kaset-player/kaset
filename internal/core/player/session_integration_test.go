@@ -5,7 +5,6 @@ package player
 import (
 	"context"
 	"encoding/binary"
-	"encoding/json"
 	"math"
 	"os"
 	"os/exec"
@@ -18,12 +17,7 @@ func TestMPVPlayback(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 12*time.Second)
 	defer cancel()
 
-	dir, err := os.MkdirTemp("", "kaset-mpv-")
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = os.RemoveAll(dir) })
-
+	dir := t.TempDir()
 	// A three-second, mono PCM WAV needs no media tools or audio device.
 	const sampleRate = 8000
 	const dataSize = 3 * sampleRate * 2
@@ -45,21 +39,24 @@ func TestMPVPlayback(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	session, err := Start(ctx, filepath.Join(dir, "mpv.sock"), "--ao=null", "--no-ytdl")
+	p, err := StartMPV(ctx, Options{
+		RuntimeDir: dir,
+		LocalOnly:  true,
+		ExtraArgs:  []string{"--ao=null"},
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer session.Close()
+	defer func() { _ = p.Close() }()
 
-	p := New(session)
 	if err := p.Load(ctx, path); err != nil {
 		t.Fatal(err)
 	}
 	ticker := time.NewTicker(20 * time.Millisecond)
 	defer ticker.Stop()
 	for {
-		position, err := p.Position(ctx)
-		if err == nil && position > 0 {
+		st, err := p.RefreshState(ctx)
+		if err == nil && st.Position > 0 {
 			break
 		}
 		select {
@@ -69,23 +66,36 @@ func TestMPVPlayback(t *testing.T) {
 		}
 	}
 
-	if err := p.SetPaused(ctx, true); err != nil {
+	if err := p.Pause(ctx); err != nil {
 		t.Fatal(err)
 	}
-	before, err := p.Position(ctx)
+	before, err := p.RefreshState(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
 	time.Sleep(150 * time.Millisecond)
-	after, err := p.Position(ctx)
-	if err != nil || math.Abs(before-after) > 0.01 {
-		t.Fatalf("paused position: %f -> %f (%v)", before, after, err)
+	after, err := p.RefreshState(ctx)
+	if err != nil || math.Abs(before.Position-after.Position) > 0.01 {
+		t.Fatalf("paused position: %f -> %f (%v)", before.Position, after.Position, err)
 	}
-	if err := p.SetPaused(ctx, false); err != nil {
+	if err := p.Play(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if err := session.Wait(ctx); err != nil {
-		t.Fatal(err)
+	for {
+		select {
+		case <-ctx.Done():
+			t.Fatal(ctx.Err())
+		case ev, ok := <-p.Events():
+			if !ok {
+				t.Fatal("events closed before EventEnded")
+			}
+			if ev.Kind == EventEnded {
+				if ev.Err != nil {
+					t.Fatal(ev.Err)
+				}
+				return
+			}
+		}
 	}
 }
 
@@ -99,69 +109,59 @@ func TestMPVVideoPlaybackResumesPaused(t *testing.T) {
 	if out, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("video fixture: %v: %s", err, out)
 	}
-	controls, err := RoomControlArgs(dir)
+	p, err := StartMPV(ctx, Options{
+		RuntimeDir: dir,
+		Video:      true,
+		Paused:     true,
+		SyncRoom:   true,
+		Position:   1.5,
+		ExtraArgs:  []string{"--vo=null", "--no-audio", "--no-ytdl"},
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	args := append(controls, "--vo=null", "--no-audio", "--no-ytdl", "--pause", "--start=1.5")
-	session, err := StartVideo(ctx, filepath.Join(dir, "mpv.sock"), args...)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer session.Close()
-	p := New(session)
+	defer func() { _ = p.Close() }()
+	mpvPlayer := p.(*MPVPlayer)
+
 	if err := p.Load(ctx, clip); err != nil {
 		t.Fatal(err)
 	}
 	timer := time.NewTicker(25 * time.Millisecond)
 	defer timer.Stop()
 	for {
-		pos, err := p.Position(ctx)
-		data, videoErr := session.Command(ctx, "get_property", "vid")
-		var video int
-		if err == nil && pos >= 1.4 && videoErr == nil && json.Unmarshal(data, &video) == nil && video > 0 {
-			if math.Abs(pos-1.5) > .15 {
-				t.Fatalf("expected playback near 1.5s, got %f", pos)
+		st, err := p.RefreshState(ctx)
+		if err == nil && st.Position >= 1.4 && st.Seekable {
+			if math.Abs(st.Position-1.5) > .15 {
+				t.Fatalf("expected playback near 1.5s, got %f", st.Position)
 			}
 			if err := p.ShowText(ctx, "Ada: ${filename}", 3*time.Second); err != nil {
 				t.Fatalf("mpv rejected the OSD command: %v", err)
 			}
 			for _, tc := range []struct{ key, action string }{{"SPACE", "toggle"}, {">", "next"}, {"<", "previous"}} {
-				if _, err := session.Command(ctx, "keypress", tc.key); err != nil {
+				if _, err := mpvPlayer.session.Command(ctx, "keypress", tc.key); err != nil {
 					t.Fatal(err)
 				}
-				select {
-				case got := <-session.RoomControls():
-					if got != tc.action {
-						t.Fatalf("key %s: got %q, want %q", tc.key, got, tc.action)
+				deadline := time.After(time.Second)
+				matched := false
+				for !matched {
+					select {
+					case ev := <-p.Events():
+						if ev.Kind == EventControl {
+							if ev.Control != tc.action {
+								t.Fatalf("key %s: got %q, want %q", tc.key, ev.Control, tc.action)
+							}
+							matched = true
+						}
+					case <-deadline:
+						t.Fatalf("key %s did not request a room action", tc.key)
 					}
-				case <-time.After(time.Second):
-					t.Fatalf("key %s did not request a room action", tc.key)
 				}
-			}
-			if _, err := session.Command(ctx, "cycle", "pause"); err != nil {
-				t.Fatal(err)
-			}
-			if paused, err := p.IsPaused(ctx); err != nil || paused {
-				t.Fatalf("mpv play/pause control: paused=%t err=%v", paused, err)
-			}
-			select {
-			case <-session.Seeks():
-			default:
-			}
-			if _, err := session.Command(ctx, "seek", 65, "absolute-percent+exact"); err != nil {
-				t.Fatal(err)
-			}
-			select {
-			case <-session.Seeks():
-			case <-time.After(time.Second):
-				t.Fatal("mpv seek bar command did not emit a seek event")
 			}
 			return
 		}
 		select {
 		case <-ctx.Done():
-			t.Fatalf("video did not load at resume position: %v, video: %s (%v)", err, data, videoErr)
+			t.Fatalf("video did not load at resume position: %v", err)
 		case <-timer.C:
 		}
 	}

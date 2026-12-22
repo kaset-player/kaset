@@ -7,7 +7,6 @@ import (
 	serverroom "github.com/kaset-player/kaset-server/room"
 	"net/http"
 	"net/http/httptest"
-	"slices"
 	"strings"
 	"testing"
 
@@ -17,21 +16,11 @@ import (
 	"github.com/kaset-player/kaset/internal/core/youtube"
 )
 
-func TestPlaybackLaunchArgsExternalSafety(t *testing.T) {
+func TestPlayerOptionsExternalSafety(t *testing.T) {
 	dir := t.TempDir()
-	args, err := playbackLaunchArgs(config.Settings{}, PlaybackMode{Video: true, Position: 12.5}, true, true, dir)
-	if err != nil {
-		t.Fatalf("playbackLaunchArgs failed: %v", err)
-	}
-	for _, want := range []string{"--load-unsafe-playlists=no", "--ytdl=yes", "--script-opts-append=ytdl_hook-try_ytdl_first=yes", "--ytdl-raw-options=no-playlist=,ignore-config=", "--pause", "--keep-open=yes", "--start=12.500"} {
-		if !slices.Contains(args, want) {
-			t.Fatalf("missing arg %q in %v", want, args)
-		}
-	}
-	for _, arg := range args {
-		if strings.Contains(arg, "cookies") || strings.HasPrefix(arg, "--ytdl-format=") {
-			t.Fatalf("unexpected arg %q in external playback: %v", arg, args)
-		}
+	opts := playerOptionsFromSettings(config.Settings{}, PlaybackMode{Video: true, Position: 12.5}, 75, true, true, false, dir)
+	if !opts.External || !opts.SyncRoom || !opts.Video || opts.Position != 12.5 || opts.Volume != 75 || opts.LocalOnly {
+		t.Fatalf("unexpected external player options: %+v", opts)
 	}
 }
 

@@ -8,13 +8,27 @@ import (
 	"github.com/kaset-player/kaset/internal/core/config"
 	"github.com/kaset-player/kaset/internal/core/i18n"
 	"github.com/kaset-player/kaset/internal/core/localmedia"
+	"github.com/kaset-player/kaset/internal/core/player"
 	"github.com/kaset-player/kaset/internal/core/youtube"
 )
+
+// ErrMediaUnavailable marks a media item that the player backend could not open or decode.
+var ErrMediaUnavailable = player.ErrMediaUnavailable
+
+// Player re-exports the core backend-agnostic playback interface.
+type Player = player.Player
+
+// PlayerState re-exports the playback property snapshot type.
+type PlayerState = player.PlayerState
+
+// PlayerEvent re-exports the asynchronous player event type.
+type PlayerEvent = player.PlayerEvent
 
 // Service provides kaset's use cases to the user interfaces.
 type Service struct {
 	youtube       *youtube.Client
 	localRunner   localmedia.Runner
+	playerStarter player.Starter
 	downloadOnce  sync.Once
 	downloadSlots chan struct{}
 }
@@ -22,6 +36,18 @@ type Service struct {
 // New creates the application service.
 func New(client *youtube.Client) *Service {
 	return &Service{youtube: client}
+}
+
+// SetPlayerStarter overrides the player backend factory (primarily for tests).
+func (s *Service) SetPlayerStarter(starter player.Starter) {
+	s.playerStarter = starter
+}
+
+func (s *Service) startPlayer(ctx context.Context, opts player.Options) (player.Player, error) {
+	if s.playerStarter != nil {
+		return s.playerStarter(ctx, opts)
+	}
+	return player.StartMPV(ctx, opts)
 }
 
 // Search finds videos matching query.

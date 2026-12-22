@@ -48,7 +48,7 @@ func (o *roomChatOverlay) show(ctx context.Context, playback *Playback, now time
 	if message.System {
 		dur = systemOverlayDuration
 	}
-	if playback.player.ShowText(request, message.Username+": "+text, dur) == nil {
+	if playback.ShowText(request, message.Username+": "+text, dur) == nil {
 		o.next = now.Add(dur)
 	}
 }

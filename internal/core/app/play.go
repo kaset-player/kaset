@@ -6,6 +6,7 @@ import (
 	"math/rand/v2"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"time"
 
@@ -88,13 +89,17 @@ func (s *Service) playSources(ctx context.Context, sources []string) error {
 	if err != nil {
 		return err
 	}
-	session, err := player.Start(ctx, filepath.Join(dir, "mpv.sock"), playerArgs(settings)...)
+	p, err := s.startPlayer(ctx, player.Options{
+		RuntimeDir: dir,
+		Volume:     settings.Player.Volume,
+		Equalizer:  settings.Player.Equalizer,
+		ExtraArgs:  slices.Clone(settings.Player.ExtraArgs),
+	})
 	if err != nil {
 		return err
 	}
-	defer session.Close()
-	p := player.New(session)
-	if err := p.Volume(ctx, settings.Player.Volume); err != nil {
+	defer func() { _ = p.Close() }()
+	if err := p.SetVolume(ctx, settings.Player.Volume); err != nil {
 		return err
 	}
 
@@ -121,7 +126,7 @@ func (s *Service) playSources(ctx context.Context, sources []string) error {
 		if id, err := youtube.VideoID(source); err == nil {
 			state.ID, state.Title = id, id
 		}
-		stop, err := awaitPlayback(ctx, session, p, &state, states, actions)
+		stop, err := awaitPlayback(ctx, p, &state, states, actions)
 		settings.Player.Volume = state.Volume
 		if err != nil || stop {
 			return err
@@ -130,13 +135,10 @@ func (s *Service) playSources(ctx context.Context, sources []string) error {
 	return nil
 }
 
-func awaitPlayback(ctx context.Context, session *player.Session, p *player.Player, state *MediaState, states chan MediaState, actions <-chan MediaAction) (bool, error) {
-	wait, cancel := context.WithCancel(ctx)
-	defer cancel()
-	finished := make(chan error, 1)
-	go func() { finished <- session.Wait(wait) }()
+func awaitPlayback(ctx context.Context, p player.Player, state *MediaState, states chan MediaState, actions <-chan MediaAction) (bool, error) {
 	ticker := time.NewTicker(500 * time.Millisecond)
 	defer ticker.Stop()
+	events := p.Events()
 	for {
 		select {
 		case <-states:
@@ -146,17 +148,23 @@ func awaitPlayback(ctx context.Context, session *player.Session, p *player.Playe
 		select {
 		case <-ctx.Done():
 			return false, ctx.Err()
-		case err := <-finished:
-			return false, err
+		case ev, ok := <-events:
+			if !ok {
+				return false, nil
+			}
+			if ev.Kind == player.EventEnded {
+				return false, ev.Err
+			}
 		case <-ticker.C:
 			read, stop := context.WithTimeout(ctx, 300*time.Millisecond)
-			if pos, err := p.Position(read); err == nil {
-				state.Position = pos
+			if st, err := p.RefreshState(read); err == nil {
+				state.Position = st.Position
 			}
 			stop()
 		case action := <-actions:
 			switch action.Name {
 			case "stop":
+				_ = p.Stop(ctx)
 				return true, nil
 			case "play", "pause", "toggle":
 				paused := action.Name == "pause" || action.Name == "toggle" && state.Status != "Paused"
@@ -167,10 +175,10 @@ func awaitPlayback(ctx context.Context, session *player.Session, p *player.Playe
 					}
 				}
 			case "seek":
-				_ = p.Seek(ctx, int(action.Value))
+				_ = p.Seek(ctx, action.Value)
 			case "volume":
 				volume := int(action.Value*100 + 0.5)
-				if p.Volume(ctx, volume) == nil {
+				if p.SetVolume(ctx, volume) == nil {
 					state.Volume = volume
 				}
 			}

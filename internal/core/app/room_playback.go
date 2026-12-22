@@ -119,7 +119,7 @@ func (p *roomPlayback) sync(ctx context.Context, s *Service, client *room.Client
 			p.deadline = time.Now().Add(35 * time.Second)
 			status(i18n.T("app.local_track_playing", state.Title))
 		} else {
-			playback, err := startRoomSource(ctx, s, cache, state, volume, showVideo)
+			playback, err := s.startRoomSource(ctx, cache, state, volume, showVideo)
 			if err != nil {
 				return err
 			}
@@ -164,26 +164,23 @@ func (p *roomPlayback) sync(ctx context.Context, s *Service, client *room.Client
 		}
 		p.volume = volume
 	}
-	position, err := p.playback.Position(ctx)
-	if err != nil {
+	st, err := p.playback.RefreshState(ctx)
+	if err != nil || !st.Loaded {
 		if time.Now().After(p.deadline) {
 			return err
 		}
 		return nil
 	}
+	position := st.Position
 	if !p.ready {
-		if showVideo {
-			seekable, sErr := p.playback.player.IsSeekable(ctx)
-			dur, dErr := p.playback.player.Duration(ctx)
-			if (sErr != nil && dErr != nil) || (sErr == nil && !seekable && (dErr != nil || dur <= 0)) {
-				if time.Now().After(p.deadline) {
-					return i18n.Err("app.video_stream_failed")
-				}
-				return nil
+		if showVideo && !st.Seekable && st.Duration <= 0 {
+			if time.Now().After(p.deadline) {
+				return i18n.Err("app.video_stream_failed")
 			}
+			return nil
 		}
 		select {
-		case <-p.playback.session.Seeks():
+		case <-p.playback.seeks:
 		default:
 		}
 	}
@@ -198,8 +195,8 @@ func (p *roomPlayback) sync(ctx context.Context, s *Service, client *room.Client
 		}
 	}
 	if state.QueueSupported && state.Owner && state.Duration == 0 && !p.reportedDuration {
-		duration, err := p.playback.player.Duration(ctx)
-		if err == nil && duration > 0 {
+		if st.Duration > 0 {
+			duration := st.Duration
 			_, err = client.Control(ctx, room.Command{Action: "duration", Video: p.video, Position: &duration})
 			p.reportedDuration = err == nil
 		}
@@ -212,7 +209,7 @@ func (p *roomPlayback) sync(ctx context.Context, s *Service, client *room.Client
 	moved := math.Abs(position-target) > threshold
 	if moved {
 		p.roomSeekPosition, p.lastRoomSeek = target, time.Now()
-		if err := p.playback.player.SeekTo(ctx, target); err != nil {
+		if err := p.playback.SeekTo(ctx, target); err != nil {
 			return err
 		}
 	}
@@ -225,7 +222,7 @@ func (p *roomPlayback) sync(ctx context.Context, s *Service, client *room.Client
 	if state.Gate != nil && showVideo {
 		text := gateStatusText(state.Gate)
 		if text != p.lastGateOSD {
-			_ = p.playback.player.ShowText(ctx, text, 2*time.Second)
+			_ = p.playback.ShowText(ctx, text, 2*time.Second)
 			p.lastGateOSD = text
 		}
 	} else {
@@ -247,14 +244,14 @@ func gateStatusText(gate *room.Gate) string {
 	return i18n.T("app.gate_waiting", gate.Ready, gate.Total, int(math.Ceil(gate.ExpiresIn)))
 }
 
-func startRoomSource(ctx context.Context, s *Service, cache *roomAudioCache, state RoomState, volume int, showVideo bool) (*Playback, error) {
+func (s *Service) startRoomSource(ctx context.Context, cache *roomAudioCache, state RoomState, volume int, showVideo bool) (*Playback, error) {
 	mode := PlaybackMode{Video: showVideo, Position: state.Position}
 	if state.Source != "" {
 		settings, err := loadSettings()
 		if err != nil {
 			return nil, err
 		}
-		return startPlaybackSource(ctx, state.Source, volume, mode, true, true, settings)
+		return s.startPlaybackSource(ctx, state.Source, volume, mode, true, true, false, settings)
 	}
 	return s.startPlayback(ctx, state.Video, volume, mode, true, cache.path(state.Video))
 }
@@ -266,7 +263,7 @@ func (p *roomPlayback) syncPendingMode(ctx context.Context, s *Service, cache *r
 	if p.pending == nil || p.pending.showVideo != showVideo {
 		p.closePending()
 		p.pendingFailedFor = nil
-		nextPlayback, err := startRoomSource(ctx, s, cache, state, volume, showVideo)
+		nextPlayback, err := s.startRoomSource(ctx, cache, state, volume, showVideo)
 		if err != nil {
 			failed := showVideo
 			p.pendingFailedFor = &failed
@@ -304,24 +301,21 @@ func (p *roomPlayback) syncPendingMode(ctx context.Context, s *Service, cache *r
 		return
 	}
 
-	if _, err := p.pending.playback.Position(ctx); err != nil {
+	pendingState, err := p.pending.playback.RefreshState(ctx)
+	if err != nil || !pendingState.Loaded {
 		return
 	}
-	if p.pending.showVideo {
-		seekable, sErr := p.pending.playback.player.IsSeekable(ctx)
-		dur, dErr := p.pending.playback.player.Duration(ctx)
-		if (sErr != nil && dErr != nil) || (sErr == nil && !seekable && (dErr != nil || dur <= 0)) {
-			return
-		}
+	if p.pending.showVideo && !pendingState.Seekable && pendingState.Duration <= 0 {
+		return
 	}
 
-	// New mpv is ready: align to current room position, hand off, and close old mpv.
+	// New player is ready: align to current room position, hand off, and close old player.
 	target := state.Position
 	if curPos, err := p.playback.Position(ctx); err == nil && math.Abs(curPos-target) < 1.5 {
 		target = curPos
 	}
 	_ = p.pending.playback.Volume(ctx, volume)
-	_ = p.pending.playback.player.SeekTo(ctx, target)
+	_ = p.pending.playback.SeekTo(ctx, target)
 	waiting := playbackWaiting(state)
 	if err := p.pending.playback.Pause(ctx, waiting); err != nil {
 		p.closePending()
@@ -377,7 +371,7 @@ func (p *roomPlayback) applyLocalControl(ctx context.Context, client *room.Clien
 
 func (p *roomPlayback) localCommand(ctx context.Context, state RoomState) (room.Command, bool) {
 	select {
-	case action := <-p.playback.session.RoomControls():
+	case action := <-p.playback.controls:
 		if action == "toggle" {
 			action = "pause"
 			if state.Paused {
@@ -389,12 +383,12 @@ func (p *roomPlayback) localCommand(ctx context.Context, state RoomState) (room.
 	}
 	request, cancel := context.WithTimeout(ctx, 300*time.Millisecond)
 	defer cancel()
-	paused, err := p.playback.player.IsPaused(request)
-	if err == nil && paused != p.paused {
-		p.paused = paused
+	st, err := p.playback.RefreshState(request)
+	if err == nil && st.Loaded && st.Paused != p.paused {
+		p.paused = st.Paused
 		if p.revision == state.Revision {
 			action := "play"
-			if paused {
+			if st.Paused {
 				action = "pause"
 			}
 			return room.Command{Action: action}, false
@@ -403,7 +397,7 @@ func (p *roomPlayback) localCommand(ctx context.Context, state RoomState) (room.
 
 	now := time.Now()
 	select {
-	case <-p.playback.session.Seeks():
+	case <-p.playback.seeks:
 		p.seekPendingUntil = now.Add(3 * time.Second)
 	default:
 	}
@@ -411,13 +405,10 @@ func (p *roomPlayback) localCommand(ctx context.Context, state RoomState) (room.
 		p.seekPendingUntil = time.Time{}
 		return room.Command{}, false
 	}
-	if seeking, err := p.playback.player.IsSeeking(request); err == nil && seeking {
+	if err != nil || !st.Loaded || st.Seeking {
 		return room.Command{}, state.Owner || state.CanControl
 	}
-	position, err := p.playback.Position(request)
-	if err != nil {
-		return room.Command{}, state.Owner || state.CanControl
-	}
+	position := st.Position
 	p.seekPendingUntil = time.Time{}
 	if !p.isLocalSeek(state, position, now) {
 		return room.Command{}, false

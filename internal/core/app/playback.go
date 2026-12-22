@@ -4,9 +4,7 @@ import (
 	"context"
 	"errors"
 	"os"
-	"path/filepath"
 	"slices"
-	"strconv"
 	"time"
 
 	"github.com/kaset-player/kaset/internal/core/config"
@@ -21,11 +19,50 @@ import (
 // PlaybackQueue is an ordered collection of YouTube results.
 type PlaybackQueue = queue.Queue[youtube.Result]
 
-// Playback is one cancellable interactive playback session.
+// Playback is one cancellable interactive playback session backed by a player.Player.
 type Playback struct {
-	player  *player.Player
-	session *player.Session
-	dir     string
+	player   player.Player
+	ended    chan error
+	controls chan string
+	seeks    chan struct{}
+}
+
+func newPlayback(p player.Player) *Playback {
+	pb := &Playback{
+		player:   p,
+		ended:    make(chan error, 1),
+		controls: make(chan string, 1),
+		seeks:    make(chan struct{}, 1),
+	}
+	events := p.Events()
+	if events == nil {
+		close(pb.ended)
+		return pb
+	}
+	go func() {
+		defer close(pb.ended)
+		sentEnd := false
+		for ev := range events {
+			switch ev.Kind {
+			case player.EventControl:
+				select {
+				case pb.controls <- ev.Control:
+				default:
+				}
+			case player.EventSeek:
+				select {
+				case pb.seeks <- struct{}{}:
+				default:
+				}
+			case player.EventEnded:
+				if !sentEnd {
+					sentEnd = true
+					pb.ended <- ev.Err
+				}
+			}
+		}
+	}()
+	return pb
 }
 
 // StartPlayback starts the locally available copy of a video or streams it.
@@ -71,7 +108,7 @@ func (s *Service) startPlayback(ctx context.Context, id string, volume int, mode
 	} else if !regularFile(track.Path) && regularFile(cachedPath) {
 		source = cachedPath
 	}
-	return startPlaybackSource(ctx, source, volume, mode, syncRoom, false, settings)
+	return s.startPlaybackSource(ctx, source, volume, mode, syncRoom, false, false, settings)
 }
 
 func (s *Service) startLocalPlayback(ctx context.Context, id string, volume int, mode PlaybackMode, syncRoom bool) (*Playback, error) {
@@ -95,120 +132,101 @@ func (s *Service) startLocalPlayback(ctx context.Context, id string, volume int,
 		return nil, err
 	}
 	mode.Video = false
+	return s.startPlaybackSource(ctx, track.Path, volume, mode, syncRoom, false, true, settings)
+}
+
+func (s *Service) startPlaybackSource(
+	ctx context.Context,
+	source string,
+	volume int,
+	mode PlaybackMode,
+	syncRoom, external, localOnly bool,
+	settings config.Settings,
+) (*Playback, error) {
 	dir, err := config.NewRuntimeDir()
 	if err != nil {
 		return nil, err
 	}
-	args := localPlaybackLaunchArgs(settings, mode, syncRoom)
-	session, err := player.Start(ctx, filepath.Join(dir, "mpv.sock"), args...)
+	opts := playerOptionsFromSettings(settings, mode, volume, syncRoom, external, localOnly, dir)
+	p, err := s.startPlayer(ctx, opts)
 	if err != nil {
 		_ = os.RemoveAll(dir)
 		return nil, err
 	}
-	p := &Playback{player.New(session), session, dir}
-	if err := p.player.Volume(ctx, volume); err != nil {
-		p.Close()
-		return nil, err
-	}
-	if err := p.player.Load(ctx, track.Path); err != nil {
-		p.Close()
-		return nil, i18n.Errorf("app.local_playback_start", err)
-	}
-	return p, nil
-}
-
-func localPlaybackLaunchArgs(settings config.Settings, mode PlaybackMode, syncRoom bool) []string {
-	args := playerArgs(settings)
-	args = append(args,
-		"--no-config",
-		"--ytdl=no",
-		"--load-unsafe-playlists=no",
-	)
-	if mode.Paused || syncRoom {
-		args = append(args, "--pause")
-	}
-	if syncRoom {
-		args = append(args, "--keep-open=yes")
-	}
-	if mode.Position > 0 {
-		args = append(args, "--start="+strconv.FormatFloat(mode.Position, 'f', 3, 64))
-	}
-	return args
-}
-
-func startPlaybackSource(ctx context.Context, source string, volume int, mode PlaybackMode, syncRoom, external bool, settings config.Settings) (*Playback, error) {
-	dir, err := config.NewRuntimeDir()
-	if err != nil {
-		return nil, err
-	}
-	args, err := playbackLaunchArgs(settings, mode, syncRoom, external, dir)
-	if err != nil {
+	pb := newPlayback(p)
+	if err := p.SetVolume(ctx, volume); err != nil {
+		pb.Close()
 		_ = os.RemoveAll(dir)
 		return nil, err
 	}
-	start := player.Start
-	if mode.Video {
-		start = player.StartVideo
-	}
-	session, err := start(ctx, filepath.Join(dir, "mpv.sock"), args...)
-	if err != nil {
+	if err := p.Load(ctx, source); err != nil {
+		pb.Close()
 		_ = os.RemoveAll(dir)
-		return nil, err
-	}
-	p := &Playback{player.New(session), session, dir}
-	if err := p.player.Volume(ctx, volume); err != nil {
-		p.Close()
-		return nil, err
-	}
-	if err := p.player.Load(ctx, source); err != nil {
-		p.Close()
+		if localOnly {
+			return nil, i18n.Errorf("app.local_playback_start", err)
+		}
 		return nil, i18n.Errorf("app.playback_start", err)
 	}
-	return p, nil
+	return pb, nil
 }
 
-func playbackLaunchArgs(settings config.Settings, mode PlaybackMode, syncRoom, external bool, dir string) ([]string, error) {
-	args := playerArgs(settings)
-	args = append(args, "--load-unsafe-playlists=no")
-	if external {
-		// Try yt-dlp first and let mpv open the original HTTP URL for direct streams.
-		args = append(args, "--ytdl=yes", "--script-opts-append=ytdl_hook-try_ytdl_first=yes",
-			"--ytdl-raw-options=no-playlist=,ignore-config=")
+func playerOptionsFromSettings(
+	settings config.Settings,
+	mode PlaybackMode,
+	volume int,
+	syncRoom, external, localOnly bool,
+	dir string,
+) player.Options {
+	return player.Options{
+		RuntimeDir:    dir,
+		OwnRuntimeDir: true,
+		Video:         mode.Video && !localOnly,
+		Paused:        mode.Paused,
+		Position:      mode.Position,
+		Volume:        volume,
+		SyncRoom:      syncRoom,
+		LocalOnly:     localOnly,
+		External:      external,
+		Equalizer:     settings.Player.Equalizer,
+		ExtraArgs:     slices.Clone(settings.Player.ExtraArgs),
 	}
-	if mode.Video && !external {
-		// Prefer seekable HTTP tracks. Some videos only offer HLS.
-		args = append([]string{"--ytdl-format=bv*[protocol=https]+ba[protocol=https]/b[protocol=https]/bv*+ba/b"}, args...)
-	}
-	if mode.Paused || syncRoom {
-		args = append(args, "--pause")
-	}
-	if syncRoom {
-		args = append(args, "--keep-open=yes")
-		if mode.Video {
-			controlArgs, err := player.RoomControlArgs(dir)
-			if err != nil {
-				return nil, i18n.Errorf("app.mpv_room_shortcuts", err)
-			}
-			args = append(args, controlArgs...)
+}
+
+// Wait blocks until playback finishes or ctx is canceled.
+func (p *Playback) Wait(ctx context.Context) error {
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case err, ok := <-p.ended:
+		if !ok {
+			return nil
 		}
+		return err
 	}
-	if mode.Position > 0 {
-		args = append(args, "--start="+strconv.FormatFloat(mode.Position, 'f', 3, 64))
-	}
-	return args, nil
 }
 
-// Wait waits for playback to finish.
-func (p *Playback) Wait(ctx context.Context) error { return p.session.Wait(ctx) }
-
-// Close shuts down the player and removes its temporary socket directory.
+// Close shuts down the underlying player backend.
 func (p *Playback) Close() {
-	p.session.Close()
-	_ = os.RemoveAll(p.dir)
+	if p != nil && p.player != nil {
+		_ = p.player.Close()
+	}
+}
+
+// RefreshState queries and updates the current playback state from the backend.
+func (p *Playback) RefreshState(ctx context.Context) (player.PlayerState, error) {
+	return p.player.RefreshState(ctx)
+}
+
+// State returns the latest cached playback state snapshot.
+func (p *Playback) State() player.PlayerState {
+	return p.player.State()
 }
 
 // Position returns the current playback position in seconds.
-func (p *Playback) Position(ctx context.Context) (float64, error) { return p.player.Position(ctx) }
+func (p *Playback) Position(ctx context.Context) (float64, error) {
+	st, err := p.player.RefreshState(ctx)
+	return st.Position, err
+}
 
 // Pause sets whether playback is paused.
 func (p *Playback) Pause(ctx context.Context, paused bool) error {
@@ -217,7 +235,7 @@ func (p *Playback) Pause(ctx context.Context, paused bool) error {
 
 // Seek changes the playback position by seconds.
 func (p *Playback) Seek(ctx context.Context, seconds int) error {
-	return p.player.Seek(ctx, seconds)
+	return p.player.Seek(ctx, float64(seconds))
 }
 
 // SeekTo moves playback to an absolute position in seconds.
@@ -225,20 +243,20 @@ func (p *Playback) SeekTo(ctx context.Context, seconds float64) error {
 	return p.player.SeekTo(ctx, seconds)
 }
 
-// WaitReady waits until mpv has loaded the media and can report its position.
+// ShowText displays OSD text when supported by the active player backend.
+func (p *Playback) ShowText(ctx context.Context, text string, duration time.Duration) error {
+	return p.player.ShowText(ctx, text, duration)
+}
+
+// WaitReady waits until the player backend has loaded the media and can report its position.
 func (p *Playback) WaitReady(ctx context.Context, video bool) error {
 	waitCtx, cancel := context.WithTimeout(ctx, 35*time.Second)
 	defer cancel()
 	ticker := time.NewTicker(40 * time.Millisecond)
 	defer ticker.Stop()
 	for {
-		if _, err := p.Position(waitCtx); err == nil {
-			if !video {
-				return nil
-			}
-			seekable, sErr := p.player.IsSeekable(waitCtx)
-			dur, dErr := p.player.Duration(waitCtx)
-			if (sErr == nil && seekable) || (dErr == nil && dur > 0) {
+		if st, err := p.player.RefreshState(waitCtx); err == nil && st.Loaded {
+			if !video || st.Seekable || st.Duration > 0 {
 				return nil
 			}
 		}
@@ -252,7 +270,7 @@ func (p *Playback) WaitReady(ctx context.Context, video bool) error {
 
 // Volume sets the playback volume.
 func (p *Playback) Volume(ctx context.Context, volume int) error {
-	return p.player.Volume(ctx, volume)
+	return p.player.SetVolume(ctx, volume)
 }
 
 // PlaylistResults returns an ordered playlist in the same form as search results.
@@ -296,21 +314,4 @@ func resultsFromTracks(tracks []library.Track) []youtube.Result {
 		})
 	}
 	return results
-}
-
-func playerArgs(settings config.Settings) []string {
-	args := slices.Clone(settings.Player.ExtraArgs)
-	var filter string
-	switch settings.Player.Equalizer {
-	case "bass":
-		filter = "bass=f=100:g=5"
-	case "vocal":
-		filter = "equalizer=f=2300:t=q:w=1:g=4"
-	case "treble":
-		filter = "treble=f=3500:g=5"
-	}
-	if filter != "" {
-		args = append(args, "--af-add=lavfi=["+filter+"]")
-	}
-	return args
 }

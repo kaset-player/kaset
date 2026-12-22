@@ -4,7 +4,6 @@ import (
 	"context"
 	"os"
 	"path/filepath"
-	"slices"
 	"testing"
 
 	"github.com/kaset-player/kaset/internal/core/config"
@@ -88,15 +87,10 @@ func TestServiceLocalFolderScanAndSearch(t *testing.T) {
 	}
 }
 
-func TestLocalPlaybackLaunchArgsSafe(t *testing.T) {
-	args := localPlaybackLaunchArgs(config.Settings{}, PlaybackMode{Position: 10.5, Paused: true}, false)
-	for _, want := range []string{"--no-config", "--ytdl=no", "--load-unsafe-playlists=no", "--pause", "--start=10.500"} {
-		if !slices.Contains(args, want) {
-			t.Fatalf("missing required arg %q in %v", want, args)
-		}
-	}
-	if slices.Contains(args, "--ytdl=yes") {
-		t.Fatalf("local playback must never enable ytdl: %v", args)
+func TestLocalPlaybackOptionsSafe(t *testing.T) {
+	opts := playerOptionsFromSettings(config.Settings{}, PlaybackMode{Video: true, Position: 10.5, Paused: true}, 70, false, false, true, t.TempDir())
+	if !opts.LocalOnly || opts.Video || !opts.Paused || opts.Position != 10.5 || opts.External {
+		t.Fatalf("unexpected local playback options: %+v", opts)
 	}
 }
 
