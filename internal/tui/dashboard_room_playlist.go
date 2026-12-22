@@ -6,8 +6,8 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 
-	"github.com/kaset-player/kaset/internal/i18n"
-	"github.com/kaset-player/kaset/internal/youtube"
+	"github.com/kaset-player/kaset/internal/core/i18n"
+	"github.com/kaset-player/kaset/internal/core/youtube"
 )
 
 type roomPlaylistOperation struct {

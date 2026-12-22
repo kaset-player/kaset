@@ -7,8 +7,8 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/x/ansi"
 
-	"github.com/kaset-player/kaset/internal/i18n"
-	"github.com/kaset-player/kaset/internal/youtube"
+	"github.com/kaset-player/kaset/internal/core/i18n"
+	"github.com/kaset-player/kaset/internal/core/youtube"
 )
 
 func TestResponsiveLayoutAtStandardSizes(t *testing.T) {

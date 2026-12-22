@@ -5,7 +5,7 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 
-	"github.com/kaset-player/kaset/internal/app"
+	"github.com/kaset-player/kaset/internal/core/app"
 )
 
 func (m *dashboard) handleMouse(msg tea.MouseMsg) tea.Cmd {

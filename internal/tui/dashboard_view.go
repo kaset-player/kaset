@@ -9,7 +9,7 @@ import (
 	"github.com/charmbracelet/lipgloss"
 	"github.com/charmbracelet/x/ansi"
 
-	"github.com/kaset-player/kaset/internal/i18n"
+	"github.com/kaset-player/kaset/internal/core/i18n"
 )
 
 var (

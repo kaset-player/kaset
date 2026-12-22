@@ -6,9 +6,9 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 
-	"github.com/kaset-player/kaset/internal/app"
-	"github.com/kaset-player/kaset/internal/player"
-	"github.com/kaset-player/kaset/internal/youtube"
+	"github.com/kaset-player/kaset/internal/core/app"
+	"github.com/kaset-player/kaset/internal/core/player"
+	"github.com/kaset-player/kaset/internal/core/youtube"
 )
 
 func TestDashboardSkipsUnavailableTracksWithoutRepeatingForever(t *testing.T) {

@@ -9,8 +9,8 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 
-	"github.com/kaset-player/kaset/internal/app"
-	"github.com/kaset-player/kaset/internal/i18n"
+	"github.com/kaset-player/kaset/internal/core/app"
+	"github.com/kaset-player/kaset/internal/core/i18n"
 )
 
 type thumbnailMsg struct {
@@ -127,7 +127,7 @@ func (m preview) refresh() (tea.Model, tea.Cmd) {
 		cellWidth, cellHeight := cellSize(m.screen.Fd())
 		side := min(128, (m.width-1)*cellWidth, (m.height-4)*cellHeight)
 		cols, rows := max(1, side/cellWidth), max(1, side/cellHeight)
-		text, err := app.RenderThumbnail(m.image, m.mode, cols, rows, cellWidth, cellHeight)
+		text, err := renderThumbnail(m.image, m.mode, cols, rows, cellWidth, cellHeight)
 		return frameMsg{revision: m.revision, text: text, err: err}
 	}
 }

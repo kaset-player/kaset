@@ -1,6 +1,6 @@
 package tui
 
-import "github.com/kaset-player/kaset/internal/i18n"
+import "github.com/kaset-player/kaset/internal/core/i18n"
 
 func dashboardTabNames() [7]string {
 	return [7]string{

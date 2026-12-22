@@ -6,8 +6,8 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/kaset-player/kaset/internal/app"
-	"github.com/kaset-player/kaset/internal/i18n"
+	"github.com/kaset-player/kaset/internal/core/app"
+	"github.com/kaset-player/kaset/internal/core/i18n"
 )
 
 func newDownloadCommand(service *app.Service) *cobra.Command {

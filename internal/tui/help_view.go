@@ -1,6 +1,6 @@
 package tui
 
-import "github.com/kaset-player/kaset/internal/i18n"
+import "github.com/kaset-player/kaset/internal/core/i18n"
 
 func (m *dashboard) helpRows() []string {
 	if m.tab == roomTab && m.room.cancel != nil {

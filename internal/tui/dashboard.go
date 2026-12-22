@@ -8,11 +8,11 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 
-	"github.com/kaset-player/kaset/internal/app"
-	"github.com/kaset-player/kaset/internal/i18n"
-	"github.com/kaset-player/kaset/internal/library"
-	"github.com/kaset-player/kaset/internal/player"
-	"github.com/kaset-player/kaset/internal/youtube"
+	"github.com/kaset-player/kaset/internal/core/app"
+	"github.com/kaset-player/kaset/internal/core/i18n"
+	"github.com/kaset-player/kaset/internal/core/library"
+	"github.com/kaset-player/kaset/internal/core/player"
+	"github.com/kaset-player/kaset/internal/core/youtube"
 )
 
 const (
@@ -862,7 +862,7 @@ func (m *dashboard) preview() tea.Cmd {
 		if err != nil {
 			return nil
 		}
-		text, err := app.RenderThumbnail(img, "symbols", 16, 8, 8, 16)
+		text, err := renderThumbnail(img, "symbols", 16, 8, 8, 16)
 		if err != nil {
 			return nil
 		}

@@ -5,10 +5,10 @@ BINDIR ?= $(PREFIX)/bin
 RELEASE ?= 0.3.1
 
 build:
-	go build -ldflags="-X github.com/kaset-player/kaset/internal/version.Number=$(RELEASE)" -o bin/kaset ./cmd/kaset
+	go build -ldflags="-X github.com/kaset-player/kaset/internal/core/version.Number=$(RELEASE)" -o bin/kaset ./cmd/kaset
 
 run:
-	go run -ldflags="-X github.com/kaset-player/kaset/internal/version.Number=$(RELEASE)" ./cmd/kaset
+	go run -ldflags="-X github.com/kaset-player/kaset/internal/core/version.Number=$(RELEASE)" ./cmd/kaset
 
 test:
 	go test ./... -race
