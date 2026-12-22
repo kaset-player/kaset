@@ -571,3 +571,9 @@ room_members_count = "%s%s · %d online"
 [mpris]
 invalid_volume = "invalid volume level"
 name_unavailable = "could not acquire kaset media session name"
+
+[appdata]
+newer_schema = "data directory uses schema version %d, which is newer than this binary supports (version %d); please update kaset first"
+newer_schema_writer = "data directory uses schema version %d (written by %s %s), which is newer than this binary supports (version %d); please update kaset first"
+read_failed = "data metadata could not be read: %v"
+write_failed = "data metadata could not be saved: %v"

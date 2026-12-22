@@ -9,9 +9,23 @@ import (
 	"github.com/kaset-player/kaset/internal/core/youtube"
 )
 
+func (s *Service) openLibrary(ctx context.Context) (*library.Store, error) {
+	paths, err := config.ResolvePaths()
+	if err != nil {
+		return nil, err
+	}
+	if err := ensureAppData(ctx, paths, s.Frontend()); err != nil {
+		return nil, err
+	}
+	return library.Open(ctx, paths.Library)
+}
+
 func openLibrary(ctx context.Context) (*library.Store, error) {
 	paths, err := config.ResolvePaths()
 	if err != nil {
+		return nil, err
+	}
+	if err := ensureAppData(ctx, paths, FrontendTUI); err != nil {
 		return nil, err
 	}
 	return library.Open(ctx, paths.Library)

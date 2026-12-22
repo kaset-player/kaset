@@ -5,6 +5,7 @@ import (
 	"context"
 	"database/sql"
 	"embed"
+	"errors"
 	"fmt"
 	"net/url"
 	"os"
@@ -22,6 +23,25 @@ var ErrNotFound = i18n.Err("library.not_found")
 
 //go:embed migrations/*.sql
 var migrations embed.FS
+
+// NewerVersionError indicates the SQLite database user_version exceeds supported migrations.
+type NewerVersionError struct {
+	DatabaseVersion  int
+	SupportedVersion int
+}
+
+func (e *NewerVersionError) Error() string {
+	return i18n.T("appdata.newer_schema", e.DatabaseVersion, e.SupportedVersion)
+}
+
+// SupportedSchemaVersion returns the highest migration schema version embedded in this binary.
+func SupportedSchemaVersion() int {
+	files, err := migrations.ReadDir("migrations")
+	if err != nil {
+		return 0
+	}
+	return len(files)
+}
 
 // Store is an open library database.
 type Store struct{ db *sql.DB }
@@ -45,6 +65,10 @@ func Open(ctx context.Context, path string) (*Store, error) {
 	db.SetMaxOpenConns(1)
 	if err := migrate(ctx, db); err != nil {
 		_ = db.Close()
+		var newer *NewerVersionError
+		if errors.As(err, &newer) {
+			return nil, newer
+		}
 		return nil, i18n.Errorf("library.migration_failed", err)
 	}
 	return &Store{db}, nil
@@ -74,6 +98,9 @@ func migrate(ctx context.Context, db *sql.DB) error {
 	files, err := migrations.ReadDir("migrations")
 	if err != nil {
 		return err
+	}
+	if version > len(files) {
+		return &NewerVersionError{DatabaseVersion: version, SupportedVersion: len(files)}
 	}
 	for i, file := range files {
 		if i < version {

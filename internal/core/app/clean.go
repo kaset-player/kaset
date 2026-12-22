@@ -19,6 +19,9 @@ func (s *Service) Clean(ctx context.Context, confirmed bool) ([]library.Orphan, 
 	if err != nil {
 		return nil, err
 	}
+	if err := ensureAppData(ctx, paths, s.Frontend()); err != nil {
+		return nil, err
+	}
 	db, err := library.Open(ctx, paths.Library)
 	if err != nil {
 		return nil, err

@@ -25,6 +25,16 @@ type Paths struct {
 	Runtime string `json:"runtime"`
 }
 
+// DataDir returns the shared persistent application data directory.
+func (p Paths) DataDir() string {
+	return filepath.Dir(p.Library)
+}
+
+// StateDir returns the shared persistent application state directory.
+func (p Paths) StateDir() string {
+	return filepath.Dir(p.Log)
+}
+
 // ResolvePaths resolves the XDG locations without creating any files.
 func ResolvePaths() (Paths, error) {
 	home, err := os.UserHomeDir()

@@ -42,6 +42,9 @@ func Execute(ctx context.Context, service *app.Service) int {
 			if runUpdate {
 				return service.ApplyUpdate(cmd.Context(), cmd.OutOrStdout())
 			}
+			if err := service.CheckDataDir(cmd.Context()); err != nil {
+				return err
+			}
 			if missing := app.MissingPlaybackTools(); len(missing) != 0 {
 				return i18n.Errorf("cli.missing_tools", strings.Join(missing, ", "))
 			}

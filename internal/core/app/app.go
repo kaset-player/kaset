@@ -3,14 +3,28 @@ package app
 
 import (
 	"context"
+	"errors"
 	"sync"
 
+	"github.com/kaset-player/kaset/internal/core/appdata"
 	"github.com/kaset-player/kaset/internal/core/config"
 	"github.com/kaset-player/kaset/internal/core/i18n"
+	"github.com/kaset-player/kaset/internal/core/library"
 	"github.com/kaset-player/kaset/internal/core/localmedia"
 	"github.com/kaset-player/kaset/internal/core/player"
+	"github.com/kaset-player/kaset/internal/core/version"
 	"github.com/kaset-player/kaset/internal/core/youtube"
 )
+
+const (
+	// FrontendTUI identifies the terminal / CLI frontend binary ("kaset").
+	FrontendTUI = "kaset"
+	// FrontendGUI identifies the desktop GUI frontend binary ("kaset-gui").
+	FrontendGUI = "kaset-gui"
+)
+
+// NewerDataError is returned when the shared data directory was written by a newer schema version.
+type NewerDataError = appdata.NewerSchemaError
 
 // ErrMediaUnavailable marks a media item that the player backend could not open or decode.
 var ErrMediaUnavailable = player.ErrMediaUnavailable
@@ -26,6 +40,7 @@ type PlayerEvent = player.PlayerEvent
 
 // Service provides kaset's use cases to the user interfaces.
 type Service struct {
+	frontend      string
 	youtube       *youtube.Client
 	localRunner   localmedia.Runner
 	playerStarter player.Starter
@@ -33,9 +48,55 @@ type Service struct {
 	downloadSlots chan struct{}
 }
 
-// New creates the application service.
+// New creates the application service for the default TUI/CLI frontend.
 func New(client *youtube.Client) *Service {
-	return &Service{youtube: client}
+	return &Service{frontend: FrontendTUI, youtube: client}
+}
+
+// NewForFrontend creates the application service bound to a named frontend ("kaset" or "kaset-gui").
+func NewForFrontend(client *youtube.Client, frontend string) *Service {
+	if frontend == "" {
+		frontend = FrontendTUI
+	}
+	return &Service{frontend: frontend, youtube: client}
+}
+
+// Frontend returns the active frontend identifier ("kaset" or "kaset-gui").
+func (s *Service) Frontend() string {
+	if s == nil || s.frontend == "" {
+		return FrontendTUI
+	}
+	return s.frontend
+}
+
+// CheckDataDir verifies the shared data directory schema version, running pending migrations
+// when older and returning *NewerDataError without modifying data when newer.
+func (s *Service) CheckDataDir(ctx context.Context) error {
+	paths, err := config.ResolvePaths()
+	if err != nil {
+		return err
+	}
+	return ensureAppData(ctx, paths, s.Frontend())
+}
+
+func ensureAppData(ctx context.Context, paths config.Paths, frontend string) error {
+	supported := library.SupportedSchemaVersion()
+	writer := appdata.WrittenBy{App: frontend, Version: version.Number}
+	_, err := appdata.Ensure(ctx, paths.DataDir(), supported, writer, func(ctx context.Context) error {
+		db, err := library.Open(ctx, paths.Library)
+		if err != nil {
+			var newerDB *library.NewerVersionError
+			if errors.As(err, &newerDB) {
+				return &appdata.NewerSchemaError{
+					DataVersion:      newerDB.DatabaseVersion,
+					SupportedVersion: newerDB.SupportedVersion,
+				}
+			}
+			return err
+		}
+		return db.Close()
+	})
+	return err
 }
 
 // SetPlayerStarter overrides the player backend factory (primarily for tests).

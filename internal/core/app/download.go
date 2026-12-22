@@ -46,6 +46,9 @@ func (s *Service) DownloadProgress(ctx context.Context, input, format string, pr
 	if !config.AudioFormat(format) {
 		return "", i18n.Err("app.audio_format_invalid")
 	}
+	if err := ensureAppData(ctx, paths, s.Frontend()); err != nil {
+		return "", err
+	}
 	db, err := library.Open(ctx, paths.Library)
 	if err != nil {
 		return "", err
