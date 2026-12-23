@@ -7,10 +7,10 @@ RELEASE ?= 0.3.1
 VERSION_LDFLAG = -X github.com/kaset-player/kaset/internal/core/version.Number=$(RELEASE)
 
 build:
-	go build -ldflags="$(VERSION_LDFLAG)" -o bin/kaset ./cmd/kaset
+	CGO_ENABLED=0 go build -ldflags="$(VERSION_LDFLAG)" -o bin/kaset ./cmd/kaset
 
 build-gui:
-	go build -ldflags="$(VERSION_LDFLAG)" -o bin/kaset-gui ./cmd/kaset-gui
+	CGO_ENABLED=1 go build -ldflags="$(VERSION_LDFLAG)" -o bin/kaset-gui ./cmd/kaset-gui
 
 build-all: build build-gui
 
@@ -38,6 +38,7 @@ install-gui:
 	@test -x bin/kaset-gui || $(MAKE) build-gui
 	install -Dm755 bin/kaset-gui "$(DESTDIR)$(BINDIR)/kaset-gui"
 	install -Dm644 packaging/linux/kaset-gui.desktop "$(DESTDIR)$(DATADIR)/applications/kaset-gui.desktop"
+	install -Dm644 packaging/linux/kaset-gui.png "$(DESTDIR)$(DATADIR)/icons/hicolor/256x256/apps/kaset-gui.png"
 
 dist-linux:
 	bash packaging/dist-linux.sh "$(RELEASE)"

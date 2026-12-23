@@ -5,6 +5,7 @@ GenericName=Music Player
 Comment=YouTube and local music player with synchronized listening rooms
 Comment[tr]=Eşzamanlı dinleme odalı YouTube ve yerel müzik oynatıcı
 Exec=kaset-gui
+Icon=kaset-gui
 Terminal=false
 Categories=AudioVideo;Audio;Player;
 StartupNotify=true

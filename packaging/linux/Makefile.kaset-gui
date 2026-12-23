@@ -7,3 +7,4 @@ DATADIR ?= $(PREFIX)/share
 install:
 	install -Dm755 bin/kaset-gui "$(DESTDIR)$(BINDIR)/kaset-gui"
 	install -Dm644 share/applications/kaset-gui.desktop "$(DESTDIR)$(DATADIR)/applications/kaset-gui.desktop"
+	install -Dm644 share/icons/hicolor/256x256/apps/kaset-gui.png "$(DESTDIR)$(DATADIR)/icons/hicolor/256x256/apps/kaset-gui.png"

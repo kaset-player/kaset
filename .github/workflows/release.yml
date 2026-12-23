@@ -9,48 +9,59 @@ permissions:
   contents: write
 
 jobs:
-  build-draft:
+  build-linux-amd64:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
       - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
         with:
           go-version-file: go.mod
-      - run: go test -race ./...
-      - name: Verify frontend binaries build independently
+      - name: Install Fyne Linux build headers
         run: |
+          sudo apt-get update
+          sudo apt-get install -y libgl1-mesa-dev xorg-dev
+      - run: go test -race ./...
+      - name: Verify core UI isolation and frontend builds
+        run: |
+          test -z "$(go list -deps ./internal/core/... | grep -E 'bubbletea|lipgloss|fyne|cobra')"
+          test -z "$(go list -deps ./cmd/kaset-gui | grep -E 'internal/tui|internal/cli|bubbletea|lipgloss|cobra')"
           release="${GITHUB_REF_NAME#v}"
           make build-all RELEASE="$release"
-      - name: Build release packages
+      - name: Build Linux amd64 & kaset cross-arch packages
         run: |
           release="${GITHUB_REF_NAME#v}"
           make dist-linux RELEASE="$release"
           bash packaging/windows/build.sh "$release" kaset
-          (cd packaging && sha256sum \
-            "kaset-$release-linux-amd64.tar.gz" \
-            "kaset-$release-linux-arm64.tar.gz" \
-            "kaset-gui-$release-linux-amd64.tar.gz" \
-            "kaset-gui-$release-linux-arm64.tar.gz" \
-            "Kaset-Setup-$release-x64.exe" > "kaset-$release.sha256")
-      - name: Create draft release
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-linux-amd64
+          path: |
+            packaging/kaset-*-linux-amd64.tar.gz
+            packaging/kaset-*-linux-arm64.tar.gz
+            packaging/kaset-gui-*-linux-amd64.tar.gz
+            packaging/Kaset-Setup-*-x64.exe
+
+  build-gui-linux-arm64:
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
+        with:
+          go-version-file: go.mod
+      - name: Install Fyne Linux build headers
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libgl1-mesa-dev xorg-dev
+      - name: Build kaset-gui Linux arm64 package
         run: |
           release="${GITHUB_REF_NAME#v}"
-          gh release create "$GITHUB_REF_NAME" --draft \
-            --title "Kaset $release" \
-            --notes "Draft release built by CI. Published after local Ed25519 signing." \
-            "packaging/kaset-$release-linux-amd64.tar.gz" \
-            "packaging/kaset-$release-linux-arm64.tar.gz" \
-            "packaging/kaset-gui-$release-linux-amd64.tar.gz" \
-            "packaging/kaset-gui-$release-linux-arm64.tar.gz" \
-            "packaging/Kaset-Setup-$release-x64.exe" \
-            "packaging/kaset-$release.sha256"
+          bash packaging/dist-linux.sh "$release" kaset-gui
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-gui-linux-arm64
+          path: packaging/kaset-gui-*-linux-arm64.tar.gz
 
   build-gui-windows:
-    # Skeleton for the upcoming Fyne-based kaset-gui Windows installer, which requires cgo on a native Windows runner.
-    # Disabled while kaset-gui is a stub.
-    if: false
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
@@ -62,3 +73,38 @@ jobs:
         run: |
           release="${GITHUB_REF_NAME#v}"
           CGO_ENABLED=1 bash packaging/windows/build.sh "$release" kaset-gui
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-gui-windows
+          path: packaging/Kaset-GUI-Setup-*-x64.exe
+
+  publish-draft:
+    needs: [build-linux-amd64, build-gui-linux-arm64, build-gui-windows]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Generate checksums and create draft release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          release="${GITHUB_REF_NAME#v}"
+          (cd dist && sha256sum \
+            "kaset-$release-linux-amd64.tar.gz" \
+            "kaset-$release-linux-arm64.tar.gz" \
+            "kaset-gui-$release-linux-amd64.tar.gz" \
+            "kaset-gui-$release-linux-arm64.tar.gz" \
+            "Kaset-Setup-$release-x64.exe" \
+            "Kaset-GUI-Setup-$release-x64.exe" > "kaset-$release.sha256")
+          gh release create "$GITHUB_REF_NAME" --draft \
+            --title "Kaset $release" \
+            --notes "Draft release built by CI (includes kaset TUI/CLI and kaset-gui Fyne desktop). Published after local Ed25519 signing." \
+            "dist/kaset-$release-linux-amd64.tar.gz" \
+            "dist/kaset-$release-linux-arm64.tar.gz" \
+            "dist/kaset-gui-$release-linux-amd64.tar.gz" \
+            "dist/kaset-gui-$release-linux-arm64.tar.gz" \
+            "dist/Kaset-Setup-$release-x64.exe" \
+            "dist/Kaset-GUI-Setup-$release-x64.exe" \
+            "dist/kaset-$release.sha256"
