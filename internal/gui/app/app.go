@@ -17,10 +17,10 @@ import (
 
 	coreapp "github.com/kaset-player/kaset/internal/core/app"
 	"github.com/kaset-player/kaset/internal/core/i18n"
-	"github.com/kaset-player/kaset/internal/core/player"
 	"github.com/kaset-player/kaset/internal/gui/assets"
 	"github.com/kaset-player/kaset/internal/gui/bridge"
 	"github.com/kaset-player/kaset/internal/gui/ui/playerbar"
+	"github.com/kaset-player/kaset/internal/gui/ui/search"
 )
 
 // PreflightResult classifies startup guard checks before opening the main window.
@@ -114,6 +114,7 @@ type Shell struct {
 	fyneApp     fyne.App
 	win         fyne.Window
 	br          *bridge.Bridge
+	ctrl        *bridge.Controller
 	svc         *coreapp.Service
 	statePath   string
 	winState    WindowState
@@ -128,6 +129,8 @@ type Shell struct {
 	sideWrapper *fyne.Container
 	playerVM    *playerbar.ViewModel
 	playerView  *playerbar.View
+	searchVM    *search.ViewModel
+	searchView  *search.View
 	onSearchKey func()
 	onQuit      func()
 }
@@ -165,10 +168,12 @@ func NewShell(a fyne.App, br *bridge.Bridge, statePath string) *Shell {
 	w.SetIcon(assets.AppIcon())
 	w.Resize(fyne.NewSize(st.Width, st.Height))
 
+	ctrl := bridge.NewController(br)
 	s := &Shell{
 		fyneApp:   a,
 		win:       w,
 		br:        br,
+		ctrl:      ctrl,
 		svc:       svc,
 		statePath: statePath,
 		winState:  st,
@@ -178,43 +183,63 @@ func NewShell(a fyne.App, br *bridge.Bridge, statePath string) *Shell {
 		screens:   make(map[ScreenID]fyne.CanvasObject),
 	}
 	s.hintLbl.Truncation = fyne.TextTruncateEllipsis
-
-	// Default M1 skeleton player bar bound to an in-memory FakePlayer before live playback starts.
-	fake := player.NewFake(player.Options{Volume: 70, Paused: true})
-	s.playerVM = playerbar.NewViewModel(playerbar.Actions{
-		OnPlayPause: func() {
-			cur := s.playerVM.State()
-			paused := !cur.Paused
-			_ = fake.SetPaused(br.Context(), paused)
-			cur.Paused = paused
-			cur.Playing = true
-			s.playerVM.Update(cur)
-		},
-		OnSeek: func(sec float64) {
-			_ = fake.SeekTo(br.Context(), sec)
-			cur := s.playerVM.State()
-			cur.Position = sec
-			s.playerVM.Update(cur)
-		},
-		OnVolume: func(vol int) {
-			_ = fake.SetVolume(br.Context(), vol)
-			cur := s.playerVM.State()
-			cur.Volume = vol
-			s.playerVM.Update(cur)
-		},
-		OnToggleSide: func() {
-			s.ToggleSidePanel()
-		},
-	})
-	if prefs, err := svc.Preferences(); err == nil && prefs.Volume > 0 {
-		s.playerVM.Update(playerbar.State{Volume: prefs.Volume, SideOpen: st.SideOpen})
+	s.onQuit = func() {
+		ctrl.StopAll()
 	}
+
+	s.playerVM = playerbar.NewViewModel(playerbar.Actions{
+		OnPlayPause:   ctrl.TogglePlayPause,
+		OnPrev:        ctrl.Previous,
+		OnNext:        ctrl.Next,
+		OnSeek:        ctrl.SeekTo,
+		OnVolume:      ctrl.SetVolume,
+		OnToggleVideo: ctrl.ToggleVideo,
+		OnToggleSide:  s.ToggleSidePanel,
+	})
 	s.playerView = playerbar.NewView(s.playerVM, br, func(tip string) {
 		s.hintLbl.SetText(tip)
 	})
+	ctrl.Subscribe(func(snap bridge.PlaybackSnapshot) {
+		canPlay := len(snap.Queue) > 0 || snap.Playing
+		canPrev := len(snap.Queue) > 0 && (snap.RepeatMode == 2 || snap.QueueCursor > 0)
+		canNext := len(snap.Queue) > 0 && (snap.RepeatMode == 2 || snap.QueueCursor+1 < len(snap.Queue))
+		canSeek := snap.Playing && snap.Duration > 0
+		if snap.InRoom {
+			canPlay = snap.RoomCanPlay
+			canPrev = snap.RoomCanPrev
+			canNext = snap.RoomCanNext
+			canSeek = snap.RoomCanPlay && snap.Duration > 0
+		}
+		s.playerVM.Update(playerbar.State{
+			TrackID:   snap.Current.ID,
+			Title:     snap.Current.Title,
+			Artist:    snap.Current.Artist,
+			RoomName:  snap.RoomName,
+			InRoom:    snap.InRoom,
+			Playing:   snap.Playing,
+			Paused:    snap.Paused,
+			ShowVideo: snap.ShowVideo,
+			Position:  snap.Position,
+			Duration:  snap.Duration,
+			Volume:    snap.Volume,
+			CanPlay:   canPlay,
+			CanPrev:   canPrev,
+			CanNext:   canNext,
+			CanSeek:   canSeek,
+			SideOpen:  s.winState.SideOpen,
+		})
+	})
 
-	// Placeholder screens (populated by M2–M5 screen packages).
+	// Search screen (M2) + placeholders for M3–M5 screens.
+	s.searchVM = search.NewViewModel(br, ctrl)
+	s.searchView = search.NewView(s.searchVM, br, w)
+	s.onSearchKey = s.searchView.FocusSearch
+
 	for _, id := range s.navOrder {
+		if id == ScreenSearch {
+			s.screens[id] = s.searchView.Object()
+			continue
+		}
 		s.screens[id] = container.NewCenter(widget.NewLabel(s.screenLabel(id)))
 	}
 	s.screenHost = container.NewStack(s.screens[s.active])
