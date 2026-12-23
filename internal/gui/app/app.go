@@ -23,6 +23,7 @@ import (
 	"github.com/kaset-player/kaset/internal/gui/ui/playerbar"
 	"github.com/kaset-player/kaset/internal/gui/ui/rooms"
 	"github.com/kaset-player/kaset/internal/gui/ui/search"
+	"github.com/kaset-player/kaset/internal/gui/ui/settings"
 	"github.com/kaset-player/kaset/internal/gui/ui/sidepanel"
 )
 
@@ -114,34 +115,36 @@ func ShowFatalStartupDialog(title, body string, errOut io.Writer) {
 
 // Shell owns the main Fyne window, sidebar navigation, toggleable side panel, and persistent player bar.
 type Shell struct {
-	fyneApp     fyne.App
-	win         fyne.Window
-	br          *bridge.Bridge
-	ctrl        *bridge.Controller
-	svc         *coreapp.Service
-	statePath   string
-	winState    WindowState
-	active      ScreenID
-	roomUnread  int
-	hintLbl     *widget.Label
-	navList     *widget.List
-	navOrder    []ScreenID
-	screens     map[ScreenID]fyne.CanvasObject
-	screenHost  *fyne.Container
-	sideTabs    *container.AppTabs
-	sideWrapper *fyne.Container
-	playerVM    *playerbar.ViewModel
-	playerView  *playerbar.View
-	searchVM    *search.ViewModel
-	searchView  *search.View
-	libraryVM   *guilibrary.ViewModel
-	libraryView *guilibrary.View
-	roomsVM     *rooms.ViewModel
-	roomsView   *rooms.View
-	sideVM      *sidepanel.ViewModel
-	sideView    *sidepanel.View
-	onSearchKey func()
-	onQuit      func()
+	fyneApp      fyne.App
+	win          fyne.Window
+	br           *bridge.Bridge
+	ctrl         *bridge.Controller
+	svc          *coreapp.Service
+	statePath    string
+	winState     WindowState
+	active       ScreenID
+	roomUnread   int
+	hintLbl      *widget.Label
+	navList      *widget.List
+	navOrder     []ScreenID
+	screens      map[ScreenID]fyne.CanvasObject
+	screenHost   *fyne.Container
+	sideTabs     *container.AppTabs
+	sideWrapper  *fyne.Container
+	playerVM     *playerbar.ViewModel
+	playerView   *playerbar.View
+	searchVM     *search.ViewModel
+	searchView   *search.View
+	libraryVM    *guilibrary.ViewModel
+	libraryView  *guilibrary.View
+	roomsVM      *rooms.ViewModel
+	roomsView    *rooms.View
+	settingsVM   *settings.ViewModel
+	settingsView *settings.View
+	sideVM       *sidepanel.ViewModel
+	sideView     *sidepanel.View
+	onSearchKey  func()
+	onQuit       func()
 }
 
 // Run launches the Kaset Fyne desktop GUI after running startup guards.
@@ -247,7 +250,7 @@ func NewShell(a fyne.App, br *bridge.Bridge, statePath string) *Shell {
 	s.sideView = sidepanel.NewView(s.sideVM)
 	s.sideTabs = s.sideView.Tabs()
 
-	// Search (M2), Library (M3), and Rooms (M4) screens + placeholder for M5 Settings.
+	// Search (M2), Library (M3), Rooms (M4), and Settings (M5) screens.
 	s.searchVM = search.NewViewModel(br, ctrl)
 	s.searchView = search.NewView(s.searchVM, br, w)
 	s.onSearchKey = s.searchView.FocusSearch
@@ -263,6 +266,24 @@ func NewShell(a fyne.App, br *bridge.Bridge, statePath string) *Shell {
 	s.roomsView = rooms.NewView(s.roomsVM, w)
 	s.roomsView.SetScreenActive(s.active == ScreenRooms)
 
+	s.settingsVM = settings.NewViewModel(br,
+		func(mode string) {
+			a.Settings().SetTheme(NewTheme(mode))
+		},
+		func() {
+			if s.libraryVM != nil {
+				s.libraryVM.Refresh()
+			}
+		},
+		func(_ string) {
+			if s.navList != nil {
+				s.navList.Refresh()
+			}
+		},
+	)
+	s.settingsView = settings.NewView(s.settingsVM, a, w)
+	s.settingsVM.CheckStartupNotice()
+
 	for _, id := range s.navOrder {
 		switch id {
 		case ScreenSearch:
@@ -271,6 +292,8 @@ func NewShell(a fyne.App, br *bridge.Bridge, statePath string) *Shell {
 			s.screens[id] = s.libraryView.Object()
 		case ScreenRooms:
 			s.screens[id] = s.roomsView.Object()
+		case ScreenSettings:
+			s.screens[id] = s.settingsView.Object()
 		default:
 			s.screens[id] = container.NewCenter(widget.NewLabel(s.screenLabel(id)))
 		}
@@ -396,6 +419,9 @@ func (s *Shell) SelectScreen(id ScreenID) {
 	}
 	if id == ScreenLibrary && s.libraryVM != nil {
 		s.libraryVM.Refresh()
+	}
+	if id == ScreenSettings && s.settingsVM != nil {
+		s.settingsVM.Refresh()
 	}
 }
 

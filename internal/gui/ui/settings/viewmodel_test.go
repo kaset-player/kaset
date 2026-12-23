@@ -1,0 +1,135 @@
+package settings
+
+import (
+	"context"
+	"path/filepath"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"fyne.io/fyne/v2/test"
+
+	"github.com/kaset-player/kaset/internal/core/app"
+	"github.com/kaset-player/kaset/internal/core/config"
+	"github.com/kaset-player/kaset/internal/core/i18n"
+	"github.com/kaset-player/kaset/internal/core/update"
+	"github.com/kaset-player/kaset/internal/core/youtube"
+	"github.com/kaset-player/kaset/internal/gui/bridge"
+)
+
+func TestSettingsPersistCookiesLanguageThemeDirServerAndTRCatalog(t *testing.T) {
+	i18n.Set("en")
+	t.Cleanup(func() { i18n.Set("auto") })
+
+	tmp := t.TempDir()
+	t.Setenv("XDG_CONFIG_HOME", filepath.Join(tmp, "cfg"))
+	t.Setenv("XDG_DATA_HOME", filepath.Join(tmp, "data"))
+	t.Setenv("XDG_CACHE_HOME", filepath.Join(tmp, "cache"))
+	t.Setenv("XDG_STATE_HOME", filepath.Join(tmp, "state"))
+
+	svc := app.NewForFrontend(youtube.New(nil), app.FrontendGUI)
+	var uiMu sync.Mutex
+	br := bridge.New(context.Background(), svc, func(fn func()) {
+		uiMu.Lock()
+		defer uiMu.Unlock()
+		fn()
+	})
+	defer br.Close()
+
+	var appliedTheme, appliedLang string
+	cookiesNotified := false
+	vm := NewViewModel(br,
+		func(mode string) { appliedTheme = mode },
+		func() { cookiesNotified = true },
+		func(lang string) { appliedLang = lang },
+	)
+
+	a := test.NewApp()
+	defer a.Quit()
+	w := a.NewWindow("Settings")
+	v := NewView(vm, a, w)
+	w.SetContent(v.Object())
+
+	vm.SaveTheme("dark")
+	vm.SaveLanguage("tr")
+	vm.SaveBrowserCookies("firefox")
+	musicDir := filepath.Join(tmp, "downloads")
+	vm.SaveMusicDir(musicDir)
+	vm.SaveDefaultServer("https://rooms.example.com")
+
+	deadline := time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) {
+		st := vm.State()
+		if st.Theme == "dark" && st.Language == "tr" && st.CookiesConnected && st.MusicDir == musicDir && st.DefaultServer == "https://rooms.example.com" {
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+
+	st := vm.State()
+	if st.Theme != "dark" || appliedTheme != "dark" {
+		t.Fatalf("expected dark theme persisted and applied, got st=%q cb=%q", st.Theme, appliedTheme)
+	}
+	if st.Language != "tr" || appliedLang != "tr" {
+		t.Fatalf("expected tr language persisted and applied, got st=%q cb=%q", st.Language, appliedLang)
+	}
+	if !st.CookiesConnected || st.CookiesFromBrowser != "firefox" || !cookiesNotified {
+		t.Fatalf("expected firefox cookies connected and notified, got %+v notified=%v", st, cookiesNotified)
+	}
+	if st.MusicDir != musicDir {
+		t.Fatalf("expected music_dir %q, got %q", musicDir, st.MusicDir)
+	}
+	if st.DefaultServer != "https://rooms.example.com" {
+		t.Fatalf("expected default server https://rooms.example.com, got %q", st.DefaultServer)
+	}
+
+	// Verify TR strings render cleanly on main screens without raw key leakage.
+	for _, key := range []string{
+		"gui.nav_search",
+		"gui.nav_library",
+		"gui.nav_rooms",
+		"gui.nav_settings",
+		"gui.settings_language",
+		"gui.settings_cookies",
+		"gui.settings_updates",
+		"gui.settings_about",
+	} {
+		got := i18n.T(key)
+		if got == "" || got == key || strings.HasPrefix(got, "gui.") {
+			t.Fatalf("expected Turkish translation for %q, got %q", key, got)
+		}
+	}
+}
+
+func TestShared12HourUpdateNoticeAcrossFrontends(t *testing.T) {
+	tmp := t.TempDir()
+	t.Setenv("XDG_CONFIG_HOME", filepath.Join(tmp, "cfg"))
+	t.Setenv("XDG_DATA_HOME", filepath.Join(tmp, "data"))
+	t.Setenv("XDG_CACHE_HOME", filepath.Join(tmp, "cache"))
+	t.Setenv("XDG_STATE_HOME", filepath.Join(tmp, "state"))
+
+	paths, err := config.ResolvePaths()
+	if err != nil {
+		t.Fatal(err)
+	}
+	statePath := filepath.Join(filepath.Dir(paths.Log), "update_state.json")
+	now := time.Now().UTC()
+	if err := update.SaveState(statePath, update.CheckState{
+		CheckedAt:  now,
+		NotifiedAt: now,
+		Manifest: &update.Manifest{
+			Version:   "9.9.9",
+			Severity:  "recommended",
+			ExpiresAt: now.Add(24 * time.Hour),
+		},
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	// Because TUI/previous check already notified within the last 12h, GUI must NOT re-notify.
+	guiSvc := app.NewForFrontend(youtube.New(nil), app.FrontendGUI)
+	if _, notify := guiSvc.CheckUpdateNotice(context.Background()); notify {
+		t.Fatal("expected shared 12h update_state.json to suppress duplicate notice across frontends")
+	}
+}
