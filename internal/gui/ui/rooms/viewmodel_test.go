@@ -85,12 +85,27 @@ func TestRoomsUnreadLast50ExternalApprovalAndSequentialDeviceSession(t *testing.
 	defer ctrl.StopAll()
 	sideVM := sidepanel.NewViewModel(br, ctrl)
 
+	var cbMu sync.Mutex
 	var unreadBadge int
 	var promptedURL string
 	vm := NewViewModel(br, ctrl, sideVM,
-		func(u int) { unreadBadge = u },
-		func(raw string) { promptedURL = raw },
+		func(u int) {
+			cbMu.Lock()
+			unreadBadge = u
+			cbMu.Unlock()
+		},
+		func(raw string) {
+			cbMu.Lock()
+			promptedURL = raw
+			cbMu.Unlock()
+		},
 	)
+
+	getCallbacks := func() (int, string) {
+		cbMu.Lock()
+		defer cbMu.Unlock()
+		return unreadBadge, promptedURL
+	}
 
 	// User is on Search screen (chat not visible).
 	vm.SetChatVisible(false, false)
@@ -98,7 +113,8 @@ func TestRoomsUnreadLast50ExternalApprovalAndSequentialDeviceSession(t *testing.
 
 	deadline := time.Now().Add(3 * time.Second)
 	for time.Now().Before(deadline) {
-		if vm.State().Connected && promptedURL != "" {
+		_, gotURL := getCallbacks()
+		if vm.State().Connected && gotURL != "" {
 			break
 		}
 		time.Sleep(10 * time.Millisecond)
@@ -122,21 +138,22 @@ func TestRoomsUnreadLast50ExternalApprovalAndSequentialDeviceSession(t *testing.
 		}
 	}
 	// Initial chat history must NOT count as unread (matches TUI).
-	if st.UnreadChat != 0 || unreadBadge != 0 {
-		t.Fatalf("initial history must not count as unread: st=%d badge=%d", st.UnreadChat, unreadBadge)
+	gotBadge, gotURL := getCallbacks()
+	if st.UnreadChat != 0 || gotBadge != 0 {
+		t.Fatalf("initial history must not count as unread: st=%d badge=%d", st.UnreadChat, gotBadge)
 	}
 	// Untrusted external URL must trigger prompt without opening silently.
-	if promptedURL != "https://vimeo.com/123456789" || guiSvc.IsTrustedExternalMedia(promptedURL) {
-		t.Fatalf("expected external approval prompt before trust, got %q", promptedURL)
+	if gotURL != "https://vimeo.com/123456789" || guiSvc.IsTrustedExternalMedia(gotURL) {
+		t.Fatalf("expected external approval prompt before trust, got %q", gotURL)
 	}
-	vm.ApproveExternalSource(promptedURL)
+	vm.ApproveExternalSource(gotURL)
 	for time.Now().Before(deadline) {
-		if guiSvc.IsTrustedExternalMedia(promptedURL) {
+		if guiSvc.IsTrustedExternalMedia(gotURL) {
 			break
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
-	if !guiSvc.IsTrustedExternalMedia(promptedURL) {
+	if !guiSvc.IsTrustedExternalMedia(gotURL) {
 		t.Fatal("expected ApproveExternalSource to persist trusted_media")
 	}
 
@@ -159,11 +176,13 @@ func TestRoomsUnreadLast50ExternalApprovalAndSequentialDeviceSession(t *testing.
 	if len(st.Chat) != 50 {
 		t.Fatalf("expected chat history capped at 50, got %d", len(st.Chat))
 	}
-	if st.UnreadChat != 50 || unreadBadge != 50 {
-		t.Fatalf("expected 50 unread messages while chat hidden, got st=%d badge=%d", st.UnreadChat, unreadBadge)
+	gotBadge, _ = getCallbacks()
+	if st.UnreadChat != 50 || gotBadge != 50 {
+		t.Fatalf("expected 50 unread messages while chat hidden, got st=%d badge=%d", st.UnreadChat, gotBadge)
 	}
 	vm.SetChatVisible(true, true)
-	if vm.State().UnreadChat != 0 || unreadBadge != 0 {
+	gotBadge, _ = getCallbacks()
+	if vm.State().UnreadChat != 0 || gotBadge != 0 {
 		t.Fatalf("expected unread cleared when viewing Chat tab, got %d", vm.State().UnreadChat)
 	}
 

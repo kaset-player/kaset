@@ -4,7 +4,6 @@ import (
 	"context"
 	"path/filepath"
 	"strings"
-	"sync"
 	"testing"
 	"time"
 
@@ -28,14 +27,29 @@ func TestSettingsPersistCookiesLanguageThemeDirServerAndTRCatalog(t *testing.T) 
 	t.Setenv("XDG_CACHE_HOME", filepath.Join(tmp, "cache"))
 	t.Setenv("XDG_STATE_HOME", filepath.Join(tmp, "state"))
 
+	a := test.NewApp()
+	defer a.Quit()
+
 	svc := app.NewForFrontend(youtube.New(nil), app.FrontendGUI)
-	var uiMu sync.Mutex
+	uiQueue := make(chan func(), 128)
 	br := bridge.New(context.Background(), svc, func(fn func()) {
-		uiMu.Lock()
-		defer uiMu.Unlock()
-		fn()
+		select {
+		case uiQueue <- fn:
+		default:
+		}
 	})
 	defer br.Close()
+
+	drainUI := func() {
+		for {
+			select {
+			case fn := <-uiQueue:
+				fn()
+			default:
+				return
+			}
+		}
+	}
 
 	var appliedTheme, appliedLang string
 	cookiesNotified := false
@@ -45,11 +59,10 @@ func TestSettingsPersistCookiesLanguageThemeDirServerAndTRCatalog(t *testing.T) 
 		func(lang string) { appliedLang = lang },
 	)
 
-	a := test.NewApp()
-	defer a.Quit()
 	w := a.NewWindow("Settings")
 	v := NewView(vm, a, w)
 	w.SetContent(v.Object())
+	drainUI()
 
 	vm.SaveTheme("dark")
 	vm.SaveLanguage("tr")
@@ -58,14 +71,20 @@ func TestSettingsPersistCookiesLanguageThemeDirServerAndTRCatalog(t *testing.T) 
 	vm.SaveMusicDir(musicDir)
 	vm.SaveDefaultServer("https://rooms.example.com")
 
-	deadline := time.Now().Add(2 * time.Second)
+	deadline := time.Now().Add(3 * time.Second)
 	for time.Now().Before(deadline) {
+		drainUI()
 		st := vm.State()
-		if st.Theme == "dark" && st.Language == "tr" && st.CookiesConnected && st.MusicDir == musicDir && st.DefaultServer == "https://rooms.example.com" {
+		if st.Theme == "dark" && appliedTheme == "dark" &&
+			st.Language == "tr" && appliedLang == "tr" &&
+			st.CookiesConnected && cookiesNotified &&
+			st.MusicDir == musicDir &&
+			st.DefaultServer == "https://rooms.example.com" {
 			break
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
+	drainUI()
 
 	st := vm.State()
 	if st.Theme != "dark" || appliedTheme != "dark" {

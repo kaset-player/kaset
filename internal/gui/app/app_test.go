@@ -95,10 +95,22 @@ func TestShellPersistsWindowSizeLastScreenAndUnreadBadge(t *testing.T) {
 	a := test.NewApp()
 	defer a.Quit()
 	svc := coreapp.NewForFrontend(nil, coreapp.FrontendGUI)
-	br := bridge.New(context.Background(), svc, func(fn func()) { fn() })
+	// Fyne's headless test driver executes fyne.Do inline on the caller's goroutine.
+	// Queue UI callbacks onto a channel and drain them on the test goroutine so
+	// background Refresh() calls never race with w.SetContent().
+	uiQueue := make(chan func(), 128)
+	br := bridge.New(context.Background(), svc, func(fn func()) {
+		select {
+		case uiQueue <- fn:
+		default:
+		}
+	})
 	defer br.Close()
 
 	shell := NewShell(a, br, statePath)
+	for len(uiQueue) > 0 {
+		(<-uiQueue)()
+	}
 	if shell.ActiveScreen() != ScreenRooms {
 		t.Fatalf("expected remembered screen %q, got %q", ScreenRooms, shell.ActiveScreen())
 	}
