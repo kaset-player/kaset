@@ -21,6 +21,7 @@ import (
 	"github.com/kaset-player/kaset/internal/gui/bridge"
 	guilibrary "github.com/kaset-player/kaset/internal/gui/ui/library"
 	"github.com/kaset-player/kaset/internal/gui/ui/playerbar"
+	"github.com/kaset-player/kaset/internal/gui/ui/rooms"
 	"github.com/kaset-player/kaset/internal/gui/ui/search"
 	"github.com/kaset-player/kaset/internal/gui/ui/sidepanel"
 )
@@ -135,6 +136,8 @@ type Shell struct {
 	searchView  *search.View
 	libraryVM   *guilibrary.ViewModel
 	libraryView *guilibrary.View
+	roomsVM     *rooms.ViewModel
+	roomsView   *rooms.View
 	sideVM      *sidepanel.ViewModel
 	sideView    *sidepanel.View
 	onSearchKey func()
@@ -190,6 +193,9 @@ func NewShell(a fyne.App, br *bridge.Bridge, statePath string) *Shell {
 	}
 	s.hintLbl.Truncation = fyne.TextTruncateEllipsis
 	s.onQuit = func() {
+		if s.roomsVM != nil {
+			s.roomsVM.Leave()
+		}
 		ctrl.StopAll()
 	}
 
@@ -236,7 +242,12 @@ func NewShell(a fyne.App, br *bridge.Bridge, statePath string) *Shell {
 		})
 	})
 
-	// Search (M2) and Library (M3) screens + placeholders for M4–M5 screens.
+	// Toggleable Queue / Lyrics side panel (M3).
+	s.sideVM = sidepanel.NewViewModel(br, ctrl)
+	s.sideView = sidepanel.NewView(s.sideVM)
+	s.sideTabs = s.sideView.Tabs()
+
+	// Search (M2), Library (M3), and Rooms (M4) screens + placeholder for M5 Settings.
 	s.searchVM = search.NewViewModel(br, ctrl)
 	s.searchView = search.NewView(s.searchVM, br, w)
 	s.onSearchKey = s.searchView.FocusSearch
@@ -244,22 +255,27 @@ func NewShell(a fyne.App, br *bridge.Bridge, statePath string) *Shell {
 	s.libraryVM = guilibrary.NewViewModel(br, ctrl)
 	s.libraryView = guilibrary.NewView(s.libraryVM, w)
 
+	s.roomsVM = rooms.NewViewModel(br, ctrl, s.sideVM, s.SetRoomUnread, func(rawURL string) {
+		if s.roomsView != nil {
+			s.roomsView.ShowExternalApprovalDialog(rawURL)
+		}
+	})
+	s.roomsView = rooms.NewView(s.roomsVM, w)
+	s.roomsView.SetScreenActive(s.active == ScreenRooms)
+
 	for _, id := range s.navOrder {
 		switch id {
 		case ScreenSearch:
 			s.screens[id] = s.searchView.Object()
 		case ScreenLibrary:
 			s.screens[id] = s.libraryView.Object()
+		case ScreenRooms:
+			s.screens[id] = s.roomsView.Object()
 		default:
 			s.screens[id] = container.NewCenter(widget.NewLabel(s.screenLabel(id)))
 		}
 	}
 	s.screenHost = container.NewStack(s.screens[s.active])
-
-	// Toggleable Queue / Lyrics side panel (M3).
-	s.sideVM = sidepanel.NewViewModel(br, ctrl)
-	s.sideView = sidepanel.NewView(s.sideVM)
-	s.sideTabs = s.sideView.Tabs()
 	s.sideWrapper = container.NewBorder(nil, nil, widget.NewSeparator(), nil,
 		container.NewGridWrap(fyne.NewSize(280, 320), s.sideTabs))
 	if !st.SideOpen {
@@ -375,6 +391,12 @@ func (s *Shell) SelectScreen(id ScreenID) {
 	s.winState.LastScreen = id
 	s.screenHost.Objects = []fyne.CanvasObject{content}
 	s.screenHost.Refresh()
+	if s.roomsView != nil {
+		s.roomsView.SetScreenActive(id == ScreenRooms)
+	}
+	if id == ScreenLibrary && s.libraryVM != nil {
+		s.libraryVM.Refresh()
+	}
 }
 
 // SetRoomUnread updates the unread chat badge count on the Rooms sidebar item.
