@@ -49,4 +49,22 @@ func TestSaveUISettingCreatesUpdatesAndPreservesComments(t *testing.T) {
 	if s.SearchLimit != 15 || s.Player.Volume != 55 || s.UI.Theme != "high-contrast" || s.UI.Language != "en" {
 		t.Fatalf("unexpected reloaded settings: %+v", s)
 	}
+
+	musicDir := filepath.Join(t.TempDir(), "custom-music")
+	if err := SaveMusicDir(cfgPath, musicDir); err != nil {
+		t.Fatalf("SaveMusicDir: %v", err)
+	}
+	if err := SaveBrowserCookies(cfgPath, "firefox:Default"); err != nil {
+		t.Fatalf("SaveBrowserCookies: %v", err)
+	}
+	s, err = Load(cfgPath)
+	if err != nil {
+		t.Fatalf("Load after music_dir/cookies update: %v", err)
+	}
+	if s.MusicDir != musicDir || s.YouTube.CookiesFromBrowser != "firefox:Default" || s.SearchLimit != 15 {
+		t.Fatalf("unexpected settings after music_dir/cookies update: %+v", s)
+	}
+	if err := SaveBrowserCookies(cfgPath, "invalid-browser-xyz"); err == nil {
+		t.Fatal("expected SaveBrowserCookies to reject unsupported browser")
+	}
 }

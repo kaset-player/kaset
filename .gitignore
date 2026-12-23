@@ -19,6 +19,8 @@ library.db-*
 /packaging/*.sha256
 /packaging/src/
 /packaging/pkg/
+/packaging/kaset-gui/
+/packaging/kaset-*/
 /packaging/server/*.tar.gz
 /packaging/server/*.tar.gz.*
 /packaging/server/*.pkg.tar.*

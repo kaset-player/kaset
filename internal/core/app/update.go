@@ -158,6 +158,15 @@ func (s *Service) ApplyUpdate(ctx context.Context, out io.Writer) error {
 	if s.Frontend() != FrontendTUI {
 		return i18n.Err("update_frontend.cli_only_kaset")
 	}
+	return s.applyFrontendUpdate(ctx, FrontendTUI, out)
+}
+
+// ApplyFrontendUpdate downloads, verifies, and applies the latest signed release for this service's active frontend.
+func (s *Service) ApplyFrontendUpdate(ctx context.Context, out io.Writer) error {
+	return s.applyFrontendUpdate(ctx, s.Frontend(), out)
+}
+
+func (s *Service) applyFrontendUpdate(ctx context.Context, frontend string, out io.Writer) error {
 	res, err := s.CheckUpdate(ctx, true)
 	if err != nil {
 		return err
@@ -170,7 +179,7 @@ func (s *Service) ApplyUpdate(ctx context.Context, out io.Writer) error {
 	if err != nil {
 		return err
 	}
-	kind := update.DetectFrontendInstallKind(exe, FrontendTUI, version.Number)
+	kind := update.DetectFrontendInstallKind(exe, frontend, version.Number)
 	switch kind {
 	case update.InstallDev:
 		_, _ = fmt.Fprint(out, i18n.T("app.update_dev_build", res.Manifest.Version))
@@ -198,8 +207,8 @@ func (s *Service) ApplyUpdate(ctx context.Context, out io.Writer) error {
 		return nil
 	}
 
-	candidate := filepath.Join(tmpDir, FrontendTUI)
-	if err := update.ExtractBinaryForFrontend(downloaded, FrontendTUI, candidate); err != nil {
+	candidate := filepath.Join(tmpDir, frontend)
+	if err := update.ExtractBinaryForFrontend(downloaded, frontend, candidate); err != nil {
 		return err
 	}
 	if err := update.ApplyBinary(ctx, exe, candidate); err != nil {

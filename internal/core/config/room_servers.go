@@ -98,6 +98,48 @@ func SaveRoomServer(ctx context.Context, update RoomServer) error {
 	return writeRoomServers(path, append(servers, update))
 }
 
+// SetDefaultRoomServer moves or inserts profile at index 0 of servers.json so it becomes the default server.
+func SetDefaultRoomServer(ctx context.Context, profile RoomServer) error {
+	path, err := roomServersPath()
+	if err != nil {
+		return err
+	}
+	dir := filepath.Dir(path)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return i18n.Errorf("config.servers_dir", err)
+	}
+	lock, err := os.OpenFile(path+".lock", os.O_CREATE|os.O_RDWR, 0o600)
+	if err != nil {
+		return i18n.Errorf("config.servers_lock", err)
+	}
+	defer func() { _ = lock.Close() }()
+	if err := waitFileLock(ctx, lock, i18n.T("config.servers_lock_name")); err != nil {
+		return err
+	}
+	servers, err := readRoomServers(path)
+	if err != nil {
+		return err
+	}
+	merged := profile
+	rest := make([]RoomServer, 0, len(servers))
+	for _, existing := range servers {
+		if existing.URL == profile.URL {
+			if merged.Name == "" {
+				merged.Name = existing.Name
+			}
+			if merged.Username == "" {
+				merged.Username = existing.Username
+			}
+			continue
+		}
+		rest = append(rest, existing)
+	}
+	if len(rest)+1 > 100 {
+		return i18n.Err("config.servers_limit")
+	}
+	return writeRoomServers(path, append([]RoomServer{merged}, rest...))
+}
+
 func waitFileLock(ctx context.Context, lock *os.File, label string) error {
 	ticker := time.NewTicker(20 * time.Millisecond)
 	defer ticker.Stop()

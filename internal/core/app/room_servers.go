@@ -43,6 +43,23 @@ func (s *Service) SaveRoomServer(ctx context.Context, profile RoomServer) error 
 	return config.SaveRoomServer(ctx, profile)
 }
 
+// SetDefaultRoomServer validates and promotes a server URL to index 0 of servers.json.
+func (s *Service) SetDefaultRoomServer(ctx context.Context, rawURL string) error {
+	base, err := room.BaseURL(strings.TrimSpace(rawURL))
+	if err != nil {
+		return err
+	}
+	if len(base) > 512 {
+		return i18n.Err("app.server_url_too_long")
+	}
+	address, err := url.Parse(base)
+	if err != nil {
+		return err
+	}
+	address.Host = strings.ToLower(address.Host)
+	return config.SetDefaultRoomServer(ctx, RoomServer{URL: address.String()})
+}
+
 func invalidProfileCharacter(r rune) bool {
 	return unicode.IsControl(r) || unicode.Is(unicode.Cf, r)
 }

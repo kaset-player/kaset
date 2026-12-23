@@ -174,3 +174,27 @@ func (s *Store) RemoveTrack(ctx context.Context, name, track string) error {
 	}
 	return tx.Commit()
 }
+
+// DeletePlaylist removes a playlist and its track associations without deleting tracks or audio files.
+func (s *Store) DeletePlaylist(ctx context.Context, name string) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	res, err := tx.ExecContext(ctx, "DELETE FROM playlists WHERE name = ?", name)
+	if err != nil {
+		return err
+	}
+	affected, err := res.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if affected == 0 {
+		return ErrNotFound
+	}
+	if err := pruneQueue(ctx, tx); err != nil {
+		return err
+	}
+	return tx.Commit()
+}

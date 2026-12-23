@@ -34,7 +34,38 @@ func SaveUISetting(path, key, value string) error {
 		return i18n.Errorf("config.read_failed", path, err)
 	}
 	updated := upsertTOMLSectionKey(string(raw), "ui", key, value)
+	return writeAndValidateTOML(path, updated)
+}
 
+// SaveMusicDir atomically updates the root music_dir setting in config.toml.
+func SaveMusicDir(path, dir string) error {
+	dir = strings.TrimSpace(dir)
+	if dir == "" {
+		return i18n.Errorf("config.music_dir_abs", path)
+	}
+	raw, err := os.ReadFile(path)
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return i18n.Errorf("config.read_failed", path, err)
+	}
+	updated := upsertTOMLRootKey(string(raw), "music_dir", dir)
+	return writeAndValidateTOML(path, updated)
+}
+
+// SaveBrowserCookies atomically updates [youtube] cookies_from_browser in config.toml.
+func SaveBrowserCookies(path, browser string) error {
+	browser = strings.TrimSpace(browser)
+	if !validBrowser(browser) {
+		return i18n.Errorf("config.browser_cookies_invalid", path)
+	}
+	raw, err := os.ReadFile(path)
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return i18n.Errorf("config.read_failed", path, err)
+	}
+	updated := upsertTOMLSectionKey(string(raw), "youtube", "cookies_from_browser", browser)
+	return writeAndValidateTOML(path, updated)
+}
+
+func writeAndValidateTOML(path, updated string) error {
 	dir := filepath.Dir(path)
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return err
@@ -61,6 +92,35 @@ func SaveUISetting(path, key, value string) error {
 		return err
 	}
 	return os.Rename(tmpPath, path)
+}
+
+func upsertTOMLRootKey(content, key, value string) string {
+	line := fmt.Sprintf("%s = %q", key, value)
+	if strings.TrimSpace(content) == "" {
+		return line + "\n"
+	}
+	lines := strings.Split(strings.TrimRight(content, "\n"), "\n")
+	firstSection := -1
+	for i, l := range lines {
+		trimmed := strings.TrimSpace(l)
+		if strings.HasPrefix(trimmed, "[") {
+			firstSection = i
+			break
+		}
+		if matchesTOMLKey(trimmed, key) {
+			lines[i] = line
+			return strings.Join(lines, "\n") + "\n"
+		}
+	}
+	if firstSection == -1 {
+		lines = append(lines, line)
+		return strings.Join(lines, "\n") + "\n"
+	}
+	out := make([]string, 0, len(lines)+2)
+	out = append(out, lines[:firstSection]...)
+	out = append(out, line, "")
+	out = append(out, lines[firstSection:]...)
+	return strings.Join(out, "\n") + "\n"
 }
 
 func upsertTOMLSectionKey(content, section, key, value string) string {

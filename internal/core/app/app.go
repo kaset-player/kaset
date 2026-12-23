@@ -149,17 +149,30 @@ const DefaultSearchLimit = config.DefaultSearchLimit
 
 // Preferences contains configuration consumed by the UI.
 type Preferences struct {
-	Volume          int
-	MaxDownloads    int
-	ThumbProtocol   string
-	RoomChatOverlay bool
-	Theme           string
-	Language        string
-	UpdateMode      string
-	AudioFormat     string
-	MusicDir        string
-	BrowserCookies  bool
-	ShareLocalHash  bool
+	Volume             int
+	MaxDownloads       int
+	ThumbProtocol      string
+	RoomChatOverlay    bool
+	Theme              string
+	Language           string
+	UpdateMode         string
+	AudioFormat        string
+	MusicDir           string
+	BrowserCookies     bool
+	CookiesFromBrowser string
+	ShareLocalHash     bool
+	DefaultServer      string
+}
+
+// AboutInfo summarizes runtime version, schema version, and shared storage locations.
+type AboutInfo struct {
+	Version       string
+	Frontend      string
+	SchemaVersion int
+	DataDir       string
+	ConfigPath    string
+	LibraryPath   string
+	MusicDir      string
 }
 
 // Preferences reads the user interface settings.
@@ -168,18 +181,45 @@ func (s *Service) Preferences() (Preferences, error) {
 	if err != nil {
 		return Preferences{}, err
 	}
+	var defaultServer string
+	if servers, err := config.RoomServers(); err == nil && len(servers) > 0 {
+		defaultServer = servers[0].URL
+	}
 	return Preferences{
-		Volume:          settings.Player.Volume,
-		MaxDownloads:    settings.MaxParallelDownloads,
-		ThumbProtocol:   settings.Thumbnails.Protocol,
-		RoomChatOverlay: settings.Player.RoomChatOverlay,
-		Theme:           settings.UI.Theme,
-		Language:        settings.UI.Language,
-		UpdateMode:      settings.Update.Mode,
-		AudioFormat:     settings.AudioFormat,
-		MusicDir:        settings.MusicDir,
-		BrowserCookies:  settings.YouTube.CookiesFromBrowser != "",
-		ShareLocalHash:  settings.LocalMedia.ShareHash,
+		Volume:             settings.Player.Volume,
+		MaxDownloads:       settings.MaxParallelDownloads,
+		ThumbProtocol:      settings.Thumbnails.Protocol,
+		RoomChatOverlay:    settings.Player.RoomChatOverlay,
+		Theme:              settings.UI.Theme,
+		Language:           settings.UI.Language,
+		UpdateMode:         settings.Update.Mode,
+		AudioFormat:        settings.AudioFormat,
+		MusicDir:           settings.MusicDir,
+		BrowserCookies:     settings.YouTube.CookiesFromBrowser != "",
+		CookiesFromBrowser: settings.YouTube.CookiesFromBrowser,
+		ShareLocalHash:     settings.LocalMedia.ShareHash,
+		DefaultServer:      defaultServer,
+	}, nil
+}
+
+// About returns version, supported schema version, and resolved storage paths.
+func (s *Service) About() (AboutInfo, error) {
+	paths, err := config.ResolvePaths()
+	if err != nil {
+		return AboutInfo{}, err
+	}
+	var musicDir string
+	if settings, err := config.Load(paths.Config); err == nil {
+		musicDir = settings.MusicDir
+	}
+	return AboutInfo{
+		Version:       version.Number,
+		Frontend:      s.Frontend(),
+		SchemaVersion: library.SupportedSchemaVersion(),
+		DataDir:       paths.DataDir(),
+		ConfigPath:    paths.Config,
+		LibraryPath:   paths.Library,
+		MusicDir:      musicDir,
 	}, nil
 }
 
@@ -208,6 +248,24 @@ func (s *Service) SaveLanguage(lang string) error {
 		return err
 	}
 	return config.SaveUISetting(paths.Config, "language", lang)
+}
+
+// SaveMusicDir persists music_dir to config.toml.
+func (s *Service) SaveMusicDir(dir string) error {
+	paths, err := config.ResolvePaths()
+	if err != nil {
+		return err
+	}
+	return config.SaveMusicDir(paths.Config, dir)
+}
+
+// SaveBrowserCookies persists youtube.cookies_from_browser to config.toml.
+func (s *Service) SaveBrowserCookies(browser string) error {
+	paths, err := config.ResolvePaths()
+	if err != nil {
+		return err
+	}
+	return config.SaveBrowserCookies(paths.Config, browser)
 }
 
 func loadSettings() (config.Settings, error) {
