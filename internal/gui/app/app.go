@@ -19,8 +19,10 @@ import (
 	"github.com/kaset-player/kaset/internal/core/i18n"
 	"github.com/kaset-player/kaset/internal/gui/assets"
 	"github.com/kaset-player/kaset/internal/gui/bridge"
+	guilibrary "github.com/kaset-player/kaset/internal/gui/ui/library"
 	"github.com/kaset-player/kaset/internal/gui/ui/playerbar"
 	"github.com/kaset-player/kaset/internal/gui/ui/search"
+	"github.com/kaset-player/kaset/internal/gui/ui/sidepanel"
 )
 
 // PreflightResult classifies startup guard checks before opening the main window.
@@ -131,6 +133,10 @@ type Shell struct {
 	playerView  *playerbar.View
 	searchVM    *search.ViewModel
 	searchView  *search.View
+	libraryVM   *guilibrary.ViewModel
+	libraryView *guilibrary.View
+	sideVM      *sidepanel.ViewModel
+	sideView    *sidepanel.View
 	onSearchKey func()
 	onQuit      func()
 }
@@ -230,27 +236,30 @@ func NewShell(a fyne.App, br *bridge.Bridge, statePath string) *Shell {
 		})
 	})
 
-	// Search screen (M2) + placeholders for M3–M5 screens.
+	// Search (M2) and Library (M3) screens + placeholders for M4–M5 screens.
 	s.searchVM = search.NewViewModel(br, ctrl)
 	s.searchView = search.NewView(s.searchVM, br, w)
 	s.onSearchKey = s.searchView.FocusSearch
 
+	s.libraryVM = guilibrary.NewViewModel(br, ctrl)
+	s.libraryView = guilibrary.NewView(s.libraryVM, w)
+
 	for _, id := range s.navOrder {
-		if id == ScreenSearch {
+		switch id {
+		case ScreenSearch:
 			s.screens[id] = s.searchView.Object()
-			continue
+		case ScreenLibrary:
+			s.screens[id] = s.libraryView.Object()
+		default:
+			s.screens[id] = container.NewCenter(widget.NewLabel(s.screenLabel(id)))
 		}
-		s.screens[id] = container.NewCenter(widget.NewLabel(s.screenLabel(id)))
 	}
 	s.screenHost = container.NewStack(s.screens[s.active])
 
-	// Toggleable Queue / Lyrics side panel.
-	queuePlaceholder := container.NewPadded(widget.NewLabel(i18n.T("gui.queue_empty")))
-	lyricsPlaceholder := container.NewPadded(widget.NewLabel(i18n.T("gui.lyrics_empty")))
-	s.sideTabs = container.NewAppTabs(
-		container.NewTabItem(i18n.T("gui.side_queue"), queuePlaceholder),
-		container.NewTabItem(i18n.T("gui.side_lyrics"), lyricsPlaceholder),
-	)
+	// Toggleable Queue / Lyrics side panel (M3).
+	s.sideVM = sidepanel.NewViewModel(br, ctrl)
+	s.sideView = sidepanel.NewView(s.sideVM)
+	s.sideTabs = s.sideView.Tabs()
 	s.sideWrapper = container.NewBorder(nil, nil, widget.NewSeparator(), nil,
 		container.NewGridWrap(fyne.NewSize(280, 320), s.sideTabs))
 	if !st.SideOpen {

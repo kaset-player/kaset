@@ -3,6 +3,7 @@ package youtube
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/url"
 	"regexp"
 	"strings"
@@ -40,6 +41,9 @@ func WatchURL(id string) string { return "https://www.youtube.com/watch?v=" + id
 
 // Metadata retrieves metadata for one video without downloading the media.
 func (c *Client) Metadata(ctx context.Context, id string) (Result, error) {
+	if c == nil || c.runner == nil {
+		return Result{}, errors.New("youtube runner not configured")
+	}
 	data, err := c.runner.Run(ctx, "--ignore-config", "--no-playlist", "--skip-download", "-J", "--", WatchURL(id))
 	if err != nil {
 		return Result{}, i18n.Errorf("youtube.video_meta_failed", err)
