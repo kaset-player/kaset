@@ -65,6 +65,85 @@ func SaveBrowserCookies(path, browser string) error {
 	return writeAndValidateTOML(path, updated)
 }
 
+// SaveUpdateMode atomically updates [update] mode ("notify" or "off") in config.toml.
+func SaveUpdateMode(path, mode string) error {
+	mode = strings.ToLower(strings.TrimSpace(mode))
+	switch mode {
+	case "notify", "off":
+	default:
+		return i18n.Errorf("config.update_mode_invalid", path)
+	}
+	raw, err := os.ReadFile(path)
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return i18n.Errorf("config.read_failed", path, err)
+	}
+	updated := upsertTOMLSectionKey(string(raw), "update", "mode", mode)
+	return writeAndValidateTOML(path, updated)
+}
+
+// SaveAudioFormat atomically updates root audio_format ("opus", "m4a", "mp3") in config.toml.
+func SaveAudioFormat(path, format string) error {
+	format = strings.ToLower(strings.TrimSpace(format))
+	if !AudioFormat(format) {
+		return i18n.Errorf("config.audio_format_invalid", path)
+	}
+	raw, err := os.ReadFile(path)
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return i18n.Errorf("config.read_failed", path, err)
+	}
+	updated := upsertTOMLRootKey(string(raw), "audio_format", format)
+	return writeAndValidateTOML(path, updated)
+}
+
+// SaveEqualizer atomically updates [player] equalizer ("flat", "bass", "vocal", "treble") in config.toml.
+func SaveEqualizer(path, eq string) error {
+	eq = strings.ToLower(strings.TrimSpace(eq))
+	switch eq {
+	case "flat", "bass", "vocal", "treble":
+	default:
+		return i18n.Errorf("config.equalizer_invalid", path)
+	}
+	raw, err := os.ReadFile(path)
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return i18n.Errorf("config.read_failed", path, err)
+	}
+	updated := upsertTOMLSectionKey(string(raw), "player", "equalizer", eq)
+	return writeAndValidateTOML(path, updated)
+}
+
+// SaveRoomChatOverlay atomically updates [player] room_chat_overlay in config.toml.
+func SaveRoomChatOverlay(path string, enabled bool) error {
+	raw, err := os.ReadFile(path)
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return i18n.Errorf("config.read_failed", path, err)
+	}
+	updated := upsertTOMLSectionRaw(string(raw), "player", "room_chat_overlay", fmt.Sprintf("%t", enabled))
+	return writeAndValidateTOML(path, updated)
+}
+
+// SaveShareLocalHash atomically updates [local_media] share_hash in config.toml.
+func SaveShareLocalHash(path string, enabled bool) error {
+	raw, err := os.ReadFile(path)
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return i18n.Errorf("config.read_failed", path, err)
+	}
+	updated := upsertTOMLSectionRaw(string(raw), "local_media", "share_hash", fmt.Sprintf("%t", enabled))
+	return writeAndValidateTOML(path, updated)
+}
+
+// SaveMaxParallelDownloads atomically updates root max_parallel_downloads in config.toml.
+func SaveMaxParallelDownloads(path string, n int) error {
+	if n < 1 {
+		return i18n.Errorf("config.downloads_volume_invalid", path)
+	}
+	raw, err := os.ReadFile(path)
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return i18n.Errorf("config.read_failed", path, err)
+	}
+	updated := upsertTOMLRootRaw(string(raw), "max_parallel_downloads", fmt.Sprintf("%d", n))
+	return writeAndValidateTOML(path, updated)
+}
+
 func writeAndValidateTOML(path, updated string) error {
 	dir := filepath.Dir(path)
 	if err := os.MkdirAll(dir, 0o700); err != nil {
@@ -95,7 +174,11 @@ func writeAndValidateTOML(path, updated string) error {
 }
 
 func upsertTOMLRootKey(content, key, value string) string {
-	line := fmt.Sprintf("%s = %q", key, value)
+	return upsertTOMLRootRaw(content, key, fmt.Sprintf("%q", value))
+}
+
+func upsertTOMLRootRaw(content, key, rawVal string) string {
+	line := fmt.Sprintf("%s = %s", key, rawVal)
 	if strings.TrimSpace(content) == "" {
 		return line + "\n"
 	}
@@ -124,7 +207,11 @@ func upsertTOMLRootKey(content, key, value string) string {
 }
 
 func upsertTOMLSectionKey(content, section, key, value string) string {
-	line := fmt.Sprintf("%s = %q", key, value)
+	return upsertTOMLSectionRaw(content, section, key, fmt.Sprintf("%q", value))
+}
+
+func upsertTOMLSectionRaw(content, section, key, rawVal string) string {
+	line := fmt.Sprintf("%s = %s", key, rawVal)
 	header := "[" + section + "]"
 	if strings.TrimSpace(content) == "" {
 		return header + "\n" + line + "\n"

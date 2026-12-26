@@ -153,6 +153,7 @@ type Preferences struct {
 	MaxDownloads       int
 	ThumbProtocol      string
 	RoomChatOverlay    bool
+	Equalizer          string
 	Theme              string
 	Language           string
 	UpdateMode         string
@@ -190,6 +191,7 @@ func (s *Service) Preferences() (Preferences, error) {
 		MaxDownloads:       settings.MaxParallelDownloads,
 		ThumbProtocol:      settings.Thumbnails.Protocol,
 		RoomChatOverlay:    settings.Player.RoomChatOverlay,
+		Equalizer:          settings.Player.Equalizer,
 		Theme:              settings.UI.Theme,
 		Language:           settings.UI.Language,
 		UpdateMode:         settings.Update.Mode,
@@ -266,6 +268,60 @@ func (s *Service) SaveBrowserCookies(browser string) error {
 		return err
 	}
 	return config.SaveBrowserCookies(paths.Config, browser)
+}
+
+// SaveUpdateMode persists update.mode ("notify" or "off") to config.toml.
+func (s *Service) SaveUpdateMode(mode string) error {
+	paths, err := config.ResolvePaths()
+	if err != nil {
+		return err
+	}
+	return config.SaveUpdateMode(paths.Config, mode)
+}
+
+// SaveAudioFormat persists audio_format ("opus", "m4a", "mp3") to config.toml.
+func (s *Service) SaveAudioFormat(format string) error {
+	paths, err := config.ResolvePaths()
+	if err != nil {
+		return err
+	}
+	return config.SaveAudioFormat(paths.Config, format)
+}
+
+// SaveEqualizer persists player.equalizer ("flat", "bass", "vocal", "treble") to config.toml.
+func (s *Service) SaveEqualizer(eq string) error {
+	paths, err := config.ResolvePaths()
+	if err != nil {
+		return err
+	}
+	return config.SaveEqualizer(paths.Config, eq)
+}
+
+// SaveRoomChatOverlay persists player.room_chat_overlay to config.toml.
+func (s *Service) SaveRoomChatOverlay(enabled bool) error {
+	paths, err := config.ResolvePaths()
+	if err != nil {
+		return err
+	}
+	return config.SaveRoomChatOverlay(paths.Config, enabled)
+}
+
+// SaveShareLocalHash persists local_media.share_hash to config.toml.
+func (s *Service) SaveShareLocalHash(enabled bool) error {
+	paths, err := config.ResolvePaths()
+	if err != nil {
+		return err
+	}
+	return config.SaveShareLocalHash(paths.Config, enabled)
+}
+
+// SaveMaxParallelDownloads persists max_parallel_downloads to config.toml.
+func (s *Service) SaveMaxParallelDownloads(n int) error {
+	paths, err := config.ResolvePaths()
+	if err != nil {
+		return err
+	}
+	return config.SaveMaxParallelDownloads(paths.Config, n)
 }
 
 func loadSettings() (config.Settings, error) {

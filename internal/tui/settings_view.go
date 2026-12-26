@@ -97,6 +97,17 @@ func (m *dashboard) settingsKey(k string) (tea.Cmd, bool) {
 			return nil, true
 		}
 		return func() tea.Msg { return operationErr{m.svc.SaveLanguage(next)} }, true
+	case 3:
+		next := "off"
+		if m.prefs.UpdateMode == "off" {
+			next = "notify"
+		}
+		m.prefs.UpdateMode = next
+		m.status = i18n.T("settings.update_check") + ": " + next
+		if m.svc == nil {
+			return nil, true
+		}
+		return func() tea.Msg { return operationErr{m.svc.SaveUpdateMode(next)} }, true
 	}
 	return nil, false
 }

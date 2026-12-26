@@ -67,4 +67,31 @@ func TestSaveUISettingCreatesUpdatesAndPreservesComments(t *testing.T) {
 	if err := SaveBrowserCookies(cfgPath, "invalid-browser-xyz"); err == nil {
 		t.Fatal("expected SaveBrowserCookies to reject unsupported browser")
 	}
+
+	if err := SaveUpdateMode(cfgPath, "off"); err != nil {
+		t.Fatalf("SaveUpdateMode: %v", err)
+	}
+	if err := SaveAudioFormat(cfgPath, "mp3"); err != nil {
+		t.Fatalf("SaveAudioFormat: %v", err)
+	}
+	if err := SaveEqualizer(cfgPath, "bass"); err != nil {
+		t.Fatalf("SaveEqualizer: %v", err)
+	}
+	if err := SaveRoomChatOverlay(cfgPath, false); err != nil {
+		t.Fatalf("SaveRoomChatOverlay: %v", err)
+	}
+	if err := SaveShareLocalHash(cfgPath, false); err != nil {
+		t.Fatalf("SaveShareLocalHash: %v", err)
+	}
+	if err := SaveMaxParallelDownloads(cfgPath, 4); err != nil {
+		t.Fatalf("SaveMaxParallelDownloads: %v", err)
+	}
+	s, err = Load(cfgPath)
+	if err != nil {
+		t.Fatalf("Load after extended settings: %v", err)
+	}
+	if s.Update.Mode != "off" || s.AudioFormat != "mp3" || s.Player.Equalizer != "bass" ||
+		s.Player.RoomChatOverlay || s.LocalMedia.ShareHash || s.MaxParallelDownloads != 4 {
+		t.Fatalf("unexpected extended settings: %+v", s)
+	}
 }
