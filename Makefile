@@ -3,7 +3,7 @@
 PREFIX ?= /usr/local
 BINDIR ?= $(PREFIX)/bin
 DATADIR ?= $(PREFIX)/share
-RELEASE ?= 0.3.1
+RELEASE ?= 0.4.0
 VERSION_LDFLAG = -X github.com/kaset-player/kaset/internal/core/version.Number=$(RELEASE)
 
 build:
