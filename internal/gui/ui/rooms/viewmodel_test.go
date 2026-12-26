@@ -19,6 +19,7 @@ import (
 	"github.com/kaset-player/kaset/internal/core/library"
 	"github.com/kaset-player/kaset/internal/core/player"
 	"github.com/kaset-player/kaset/internal/core/room"
+	"github.com/kaset-player/kaset/internal/core/update"
 	"github.com/kaset-player/kaset/internal/core/youtube"
 	"github.com/kaset-player/kaset/internal/gui/bridge"
 	"github.com/kaset-player/kaset/internal/gui/ui/sidepanel"
@@ -37,11 +38,31 @@ func TestRoomsUnreadLast50ExternalApprovalAndSequentialDeviceSession(t *testing.
 	_ = os.MkdirAll(filepath.Join(tmp, "run"), 0o700)
 	t.Setenv("DBUS_SESSION_BUS_ADDRESS", "")
 
+	// Seed a cached manifest so PeerWarning("0.0.1") is deterministic both offline and online
+	// without making live GitHub network requests during unit tests.
+	paths, err := config.ResolvePaths()
+	if err != nil {
+		t.Fatal(err)
+	}
+	warnMin := "0.2.0"
+	now := time.Now().UTC()
+	if err := update.SaveState(filepath.Join(filepath.Dir(paths.Log), "update_state.json"), update.CheckState{
+		CheckedAt:  now,
+		NotifiedAt: now,
+		Manifest: &update.Manifest{
+			Version:   "0.4.0",
+			Severity:  "recommended",
+			ExpiresAt: now.Add(24 * time.Hour),
+			Compat:    update.Compat{WarnBelowPeer: &warnMin},
+		},
+	}); err != nil {
+		t.Fatal(err)
+	}
+
 	extTrack, err := room.ExternalTrack("https://vimeo.com/123456789")
 	if err != nil {
 		t.Fatal(err)
 	}
-	now := time.Now().UTC()
 	var mu sync.Mutex
 	serverState := room.State{
 		Revision:       1,
