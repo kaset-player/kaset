@@ -98,7 +98,9 @@ jobs:
             "kaset-gui-$release-linux-arm64.tar.gz" \
             "Kaset-Setup-$release-x64.exe" \
             "Kaset-GUI-Setup-$release-x64.exe" > "kaset-$release.sha256")
-          gh release create "$GITHUB_REF_NAME" --draft \
+          gh release create "$GITHUB_REF_NAME" \
+            -R "${{ github.repository }}" \
+            --draft \
             --title "Kaset $release" \
             --notes "Draft release built by CI (includes kaset TUI/CLI and kaset-gui Fyne desktop). Published after local Ed25519 signing." \
             "dist/kaset-$release-linux-amd64.tar.gz" \
