@@ -24,6 +24,10 @@ type View struct {
 	status *widget.Label
 	state  State
 
+	allFilter   *widget.Entry
+	allList     *widget.List
+	allFiltered []TrackRow
+
 	plList      *widget.List
 	plTrackList *widget.List
 	plTitle     *widget.Label
@@ -54,6 +58,7 @@ func NewView(vm *ViewModel, win fyne.Window) *View {
 	v.status.Truncation = fyne.TextTruncateEllipsis
 
 	tabs := container.NewAppTabs(
+		container.NewTabItem(i18n.T("gui.library_all_tracks"), v.buildAllTracksTab()),
 		container.NewTabItem(i18n.T("gui.library_playlists"), v.buildPlaylistsTab()),
 		container.NewTabItem(i18n.T("gui.library_account"), v.buildAccountTab()),
 		container.NewTabItem(i18n.T("gui.library_local"), v.buildLocalAndDownloadsTab()),
@@ -67,6 +72,107 @@ func NewView(vm *ViewModel, win fyne.Window) *View {
 
 // Object returns the root CanvasObject for the Library screen.
 func (v *View) Object() fyne.CanvasObject { return v.root }
+
+func (v *View) buildAllTracksTab() fyne.CanvasObject {
+	v.allFilter = widget.NewEntry()
+	v.allFilter.SetPlaceHolder(i18n.T("gui.library_filter_placeholder"))
+	v.allFilter.OnChanged = func(_ string) {
+		v.rebuildAllFilter()
+	}
+
+	playAllBtn := widget.NewButtonWithIcon(i18n.T("gui.library_play_all"), theme.MediaPlayIcon(), func() {
+		v.vm.PlayLibraryRows(v.allFiltered, 0, false)
+	})
+	shuffleAllBtn := widget.NewButtonWithIcon(i18n.T("gui.library_shuffle_all"), theme.MediaReplayIcon(), func() {
+		v.vm.PlayLibraryRows(v.allFiltered, 0, true)
+	})
+	refreshBtn := widget.NewButtonWithIcon(i18n.T("gui.btn_refresh"), theme.ViewRefreshIcon(), func() {
+		v.vm.Refresh()
+	})
+
+	v.allList = widget.NewList(
+		func() int { return len(v.allFiltered) },
+		func() fyne.CanvasObject {
+			lbl := widget.NewLabel("Track")
+			lbl.Truncation = fyne.TextTruncateEllipsis
+			play := widget.NewButtonWithIcon("", theme.MediaPlayIcon(), nil)
+			q := widget.NewButtonWithIcon("", theme.ContentAddIcon(), nil)
+			pl := widget.NewButtonWithIcon("", theme.FolderNewIcon(), nil)
+			return container.NewBorder(nil, nil, nil, container.NewHBox(play, q, pl), lbl)
+		},
+		func(idx widget.ListItemID, obj fyne.CanvasObject) {
+			if idx < 0 || idx >= len(v.allFiltered) {
+				return
+			}
+			row := v.allFiltered[idx]
+			border := obj.(*fyne.Container)
+			border.Objects[0].(*widget.Label).SetText(formatTrackRow(row))
+			btns := border.Objects[1].(*fyne.Container)
+			rowIdx := idx
+			btns.Objects[0].(*widget.Button).OnTapped = func() {
+				v.vm.PlayLibraryRows(v.allFiltered, rowIdx, false)
+			}
+			btns.Objects[1].(*widget.Button).OnTapped = func() {
+				v.vm.QueueTrack(row.Track)
+			}
+			btns.Objects[2].(*widget.Button).OnTapped = func() {
+				v.promptAddTrackToPlaylist(row.Track.ID)
+			}
+		},
+	)
+
+	top := container.NewBorder(nil, nil, nil, container.NewHBox(playAllBtn, shuffleAllBtn, refreshBtn), v.allFilter)
+	return container.NewPadded(container.NewBorder(top, nil, nil, nil, v.allList))
+}
+
+func (v *View) rebuildAllFilter() {
+	query := ""
+	if v.allFilter != nil {
+		query = strings.ToLower(strings.TrimSpace(v.allFilter.Text))
+	}
+	if query == "" {
+		v.allFiltered = append([]TrackRow(nil), v.state.LibraryTracks...)
+	} else {
+		filtered := make([]TrackRow, 0, len(v.state.LibraryTracks))
+		for _, r := range v.state.LibraryTracks {
+			hay := strings.ToLower(r.Track.Title + " " + r.Track.Artist + " " + r.Track.Album)
+			if strings.Contains(hay, query) {
+				filtered = append(filtered, r)
+			}
+		}
+		v.allFiltered = filtered
+	}
+	if v.allList != nil {
+		v.allList.Refresh()
+	}
+}
+
+func (v *View) promptAddTrackToPlaylist(trackID string) {
+	if v.win == nil || trackID == "" {
+		return
+	}
+	names := make([]string, 0, len(v.state.Playlists))
+	for _, p := range v.state.Playlists {
+		names = append(names, p.Name)
+	}
+	if len(names) == 0 {
+		return
+	}
+	sel := widget.NewSelect(names, nil)
+	sel.SetSelectedIndex(0)
+	dialog.ShowCustomConfirm(
+		i18n.T("gui.btn_playlist_add"),
+		i18n.T("gui.btn_save"),
+		i18n.T("gui.btn_cancel"),
+		sel,
+		func(ok bool) {
+			if ok && sel.Selected != "" {
+				v.vm.AddTrackToPlaylist(sel.Selected, trackID)
+			}
+		},
+		v.win,
+	)
+}
 
 func (v *View) buildPlaylistsTab() fyne.CanvasObject {
 	newEntry := widget.NewEntry()
@@ -408,6 +514,7 @@ func (v *View) applyState(st State) {
 		v.accHint.Show()
 	}
 
+	v.rebuildAllFilter()
 	v.plList.Refresh()
 	v.plTrackList.Refresh()
 	v.accList.Refresh()

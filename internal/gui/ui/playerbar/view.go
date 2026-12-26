@@ -46,23 +46,25 @@ func (b *tipIconButton) MouseOut() {
 
 // View renders the persistent bottom player bar bound to a ViewModel.
 type View struct {
-	vm        *ViewModel
-	br        *bridge.Bridge
-	root      fyne.CanvasObject
-	cover     *canvas.Image
-	lastThumb string
-	titleLbl  *widget.Label
-	subLbl    *widget.Label
-	prevBtn   *tipIconButton
-	playBtn   *tipIconButton
-	nextBtn   *tipIconButton
-	videoBtn  *tipIconButton
-	sideBtn   *tipIconButton
-	elapsed   *widget.Label
-	total     *widget.Label
-	seekBar   *widget.Slider
-	volBar    *widget.Slider
-	syncing   bool
+	vm         *ViewModel
+	br         *bridge.Bridge
+	root       fyne.CanvasObject
+	cover      *canvas.Image
+	lastThumb  string
+	titleLbl   *widget.Label
+	subLbl     *widget.Label
+	prevBtn    *tipIconButton
+	playBtn    *tipIconButton
+	nextBtn    *tipIconButton
+	shuffleBtn *tipIconButton
+	repeatBtn  *tipIconButton
+	videoBtn   *tipIconButton
+	sideBtn    *tipIconButton
+	elapsed    *widget.Label
+	total      *widget.Label
+	seekBar    *widget.Slider
+	volBar     *widget.Slider
+	syncing    bool
 }
 
 // NewView constructs the bottom player bar widget hierarchy.
@@ -86,6 +88,8 @@ func NewView(vm *ViewModel, br *bridge.Bridge, onHint func(string)) *View {
 	v.prevBtn = newTipIconButton(theme.MediaSkipPreviousIcon(), i18n.T("gui.player_prev_tip"), onHint, vm.TriggerPrev)
 	v.playBtn = newTipIconButton(theme.MediaPlayIcon(), i18n.T("gui.player_play_tip"), onHint, vm.TriggerPlayPause)
 	v.nextBtn = newTipIconButton(theme.MediaSkipNextIcon(), i18n.T("gui.player_next_tip"), onHint, vm.TriggerNext)
+	v.shuffleBtn = newTipIconButton(theme.MediaReplayIcon(), i18n.T("gui.player_shuffle_tip"), onHint, vm.TriggerToggleShuffle)
+	v.repeatBtn = newTipIconButton(theme.ViewRefreshIcon(), i18n.T("gui.player_repeat_tip"), onHint, vm.TriggerCycleRepeat)
 	v.videoBtn = newTipIconButton(theme.MediaVideoIcon(), i18n.T("gui.player_video_tip"), onHint, vm.TriggerToggleVideo)
 	v.sideBtn = newTipIconButton(theme.ListIcon(), i18n.T("gui.side_toggle_tip"), onHint, vm.TriggerToggleSide)
 
@@ -105,7 +109,7 @@ func NewView(vm *ViewModel, br *bridge.Bridge, onHint func(string)) *View {
 
 	metaCol := container.NewVBox(v.titleLbl, v.subLbl)
 	left := container.NewBorder(nil, nil, container.NewPadded(v.cover), nil, metaCol)
-	transport := container.NewHBox(v.prevBtn, v.playBtn, v.nextBtn, v.videoBtn)
+	transport := container.NewHBox(v.prevBtn, v.playBtn, v.nextBtn, v.shuffleBtn, v.repeatBtn, v.videoBtn)
 	seekRow := container.NewBorder(nil, nil, v.elapsed, v.total, v.seekBar)
 	center := container.NewBorder(nil, nil, transport, nil, seekRow)
 
@@ -134,6 +138,29 @@ func (v *View) applyState(st State) {
 	} else {
 		v.playBtn.SetIcon(theme.MediaPlayIcon())
 	}
+	if st.Shuffled {
+		v.shuffleBtn.Importance = widget.HighImportance
+	} else {
+		v.shuffleBtn.Importance = widget.MediumImportance
+	}
+	v.shuffleBtn.Refresh()
+
+	switch st.RepeatMode {
+	case 1:
+		v.repeatBtn.SetText("1")
+		v.repeatBtn.tip = i18n.T("gui.player_repeat_one")
+		v.repeatBtn.Importance = widget.HighImportance
+	case 2:
+		v.repeatBtn.SetText("∞")
+		v.repeatBtn.tip = i18n.T("gui.player_repeat_all")
+		v.repeatBtn.Importance = widget.HighImportance
+	default:
+		v.repeatBtn.SetText("")
+		v.repeatBtn.tip = i18n.T("gui.player_repeat_off")
+		v.repeatBtn.Importance = widget.MediumImportance
+	}
+	v.repeatBtn.Refresh()
+
 	if st.ShowVideo {
 		v.videoBtn.Importance = widget.HighImportance
 	} else {
@@ -151,6 +178,8 @@ func (v *View) applyState(st State) {
 	setEnabled(v.playBtn, st.CanPlay)
 	setEnabled(v.prevBtn, st.CanPrev)
 	setEnabled(v.nextBtn, st.CanNext)
+	setEnabled(v.shuffleBtn, !st.InRoom)
+	setEnabled(v.repeatBtn, !st.InRoom)
 	if st.CanSeek && st.Duration > 0 {
 		v.seekBar.Enable()
 	} else {

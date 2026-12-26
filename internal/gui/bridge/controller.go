@@ -523,6 +523,47 @@ func (c *Controller) ToggleShuffle() {
 	c.broadcast()
 }
 
+// CycleRepeat cycles repeat mode on the personal queue (0=off, 1=one, 2=all).
+func (c *Controller) CycleRepeat() {
+	c.mu.Lock()
+	if c.inRoom {
+		c.mu.Unlock()
+		return
+	}
+	c.repeatMode = int(c.queue.CycleRepeat())
+	c.mu.Unlock()
+	c.broadcast()
+}
+
+// SeekBy shifts playback position by deltaSeconds relative to the current position.
+func (c *Controller) SeekBy(deltaSeconds float64) {
+	c.mu.Lock()
+	pos := c.position
+	if c.inRoom {
+		pos = c.roomState.Position
+	}
+	c.mu.Unlock()
+	c.SeekTo(math.Max(0, pos+deltaSeconds))
+}
+
+// AdjustVolume shifts volume by delta percentage points clamped to [0, 100].
+func (c *Controller) AdjustVolume(delta int) {
+	c.mu.Lock()
+	next := min(100, max(0, c.volume+delta))
+	c.mu.Unlock()
+	c.SetVolume(next)
+}
+
+// SetMaxDownloads updates the concurrency limit for queued background downloads.
+func (c *Controller) SetMaxDownloads(n int) {
+	if n < 1 {
+		n = 1
+	}
+	c.mu.Lock()
+	c.maxDownloads = n
+	c.mu.Unlock()
+}
+
 // TogglePlayPause toggles play/pause on the active session or room.
 func (c *Controller) TogglePlayPause() {
 	c.mu.Lock()

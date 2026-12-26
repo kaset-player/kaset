@@ -203,13 +203,15 @@ func NewShell(a fyne.App, br *bridge.Bridge, statePath string) *Shell {
 	}
 
 	s.playerVM = playerbar.NewViewModel(playerbar.Actions{
-		OnPlayPause:   ctrl.TogglePlayPause,
-		OnPrev:        ctrl.Previous,
-		OnNext:        ctrl.Next,
-		OnSeek:        ctrl.SeekTo,
-		OnVolume:      ctrl.SetVolume,
-		OnToggleVideo: ctrl.ToggleVideo,
-		OnToggleSide:  s.ToggleSidePanel,
+		OnPlayPause:     ctrl.TogglePlayPause,
+		OnPrev:          ctrl.Previous,
+		OnNext:          ctrl.Next,
+		OnSeek:          ctrl.SeekTo,
+		OnVolume:        ctrl.SetVolume,
+		OnToggleVideo:   ctrl.ToggleVideo,
+		OnToggleShuffle: ctrl.ToggleShuffle,
+		OnCycleRepeat:   ctrl.CycleRepeat,
+		OnToggleSide:    s.ToggleSidePanel,
 	})
 	s.playerView = playerbar.NewView(s.playerVM, br, func(tip string) {
 		s.hintLbl.SetText(tip)
@@ -226,22 +228,24 @@ func NewShell(a fyne.App, br *bridge.Bridge, statePath string) *Shell {
 			canSeek = snap.RoomCanPlay && snap.Duration > 0
 		}
 		s.playerVM.Update(playerbar.State{
-			TrackID:   snap.Current.ID,
-			Title:     snap.Current.Title,
-			Artist:    snap.Current.Artist,
-			RoomName:  snap.RoomName,
-			InRoom:    snap.InRoom,
-			Playing:   snap.Playing,
-			Paused:    snap.Paused,
-			ShowVideo: snap.ShowVideo,
-			Position:  snap.Position,
-			Duration:  snap.Duration,
-			Volume:    snap.Volume,
-			CanPlay:   canPlay,
-			CanPrev:   canPrev,
-			CanNext:   canNext,
-			CanSeek:   canSeek,
-			SideOpen:  s.winState.SideOpen,
+			TrackID:    snap.Current.ID,
+			Title:      snap.Current.Title,
+			Artist:     snap.Current.Artist,
+			RoomName:   snap.RoomName,
+			InRoom:     snap.InRoom,
+			Playing:    snap.Playing,
+			Paused:     snap.Paused,
+			ShowVideo:  snap.ShowVideo,
+			Shuffled:   snap.Shuffled,
+			RepeatMode: snap.RepeatMode,
+			Position:   snap.Position,
+			Duration:   snap.Duration,
+			Volume:     snap.Volume,
+			CanPlay:    canPlay,
+			CanPrev:    canPrev,
+			CanNext:    canNext,
+			CanSeek:    canSeek,
+			SideOpen:   s.winState.SideOpen,
 		})
 	})
 
@@ -281,6 +285,7 @@ func NewShell(a fyne.App, br *bridge.Bridge, statePath string) *Shell {
 			}
 		},
 	)
+	s.settingsVM.SetMaxDownloadsCallback(ctrl.SetMaxDownloads)
 	s.settingsView = settings.NewView(s.settingsVM, a, w)
 	s.settingsVM.CheckStartupNotice()
 
@@ -464,10 +469,30 @@ func (s *Shell) registerShortcuts() {
 	canvas.AddShortcut(&desktop.CustomShortcut{KeyName: fyne.KeyQ, Modifier: fyne.KeyModifierControl}, func(fyne.Shortcut) {
 		s.SaveAndClose()
 	})
-	// Space (when no input widget holds focus) -> Play / Pause
+	// Playback shortcuts (active whenever no input widget holds keyboard focus).
 	canvas.SetOnTypedKey(func(ev *fyne.KeyEvent) {
-		if ev.Name == fyne.KeySpace && canvas.Focused() == nil {
+		if canvas.Focused() != nil {
+			return
+		}
+		switch ev.Name {
+		case fyne.KeySpace:
 			s.playerVM.TriggerPlayPause()
+		case fyne.KeyRight:
+			s.ctrl.SeekBy(10)
+		case fyne.KeyLeft:
+			s.ctrl.SeekBy(-10)
+		case fyne.KeyUp, fyne.KeyPlus, fyne.KeyEqual:
+			s.ctrl.AdjustVolume(5)
+		case fyne.KeyDown, fyne.KeyMinus:
+			s.ctrl.AdjustVolume(-5)
+		case fyne.KeyN:
+			s.playerVM.TriggerNext()
+		case fyne.KeyP:
+			s.playerVM.TriggerPrev()
+		case fyne.KeyR:
+			s.playerVM.TriggerCycleRepeat()
+		case fyne.KeyV:
+			s.playerVM.TriggerToggleVideo()
 		}
 	})
 }

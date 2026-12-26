@@ -550,6 +550,28 @@ func (vm *ViewModel) PlayLibraryTrack(idx int) {
 	vm.playRows(rows, idx, false)
 }
 
+// PlayLibraryRows plays a filtered or full slice of library tracks with optional shuffle.
+func (vm *ViewModel) PlayLibraryRows(rows []TrackRow, startIdx int, shuffle bool) {
+	vm.playRows(rows, startIdx, shuffle)
+}
+
+// AddTrackToPlaylist adds trackID to the named playlist.
+func (vm *ViewModel) AddTrackToPlaylist(playlistName, trackID string) {
+	playlistName = strings.TrimSpace(playlistName)
+	trackID = strings.TrimSpace(trackID)
+	if playlistName == "" || trackID == "" {
+		return
+	}
+	vm.br.Go(func(ctx context.Context) {
+		if err := vm.br.Service().AddToPlaylist(ctx, playlistName, trackID); err != nil {
+			vm.setStatus(err.Error())
+			return
+		}
+		vm.setStatus(i18n.T("tui.playlist_updated"))
+		vm.Refresh()
+	})
+}
+
 // QueueTrack appends track to the personal or room queue.
 func (vm *ViewModel) QueueTrack(track youtube.Result) {
 	if vm.ctrl != nil {

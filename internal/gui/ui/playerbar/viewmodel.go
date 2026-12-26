@@ -11,33 +11,37 @@ import (
 
 // State holds the pure UI state for the persistent bottom player bar.
 type State struct {
-	TrackID   string
-	Title     string
-	Artist    string
-	RoomName  string
-	InRoom    bool
-	Playing   bool
-	Paused    bool
-	ShowVideo bool
-	Position  float64
-	Duration  float64
-	Volume    int
-	CanPlay   bool
-	CanPrev   bool
-	CanNext   bool
-	CanSeek   bool
-	SideOpen  bool
+	TrackID    string
+	Title      string
+	Artist     string
+	RoomName   string
+	InRoom     bool
+	Playing    bool
+	Paused     bool
+	ShowVideo  bool
+	Shuffled   bool
+	RepeatMode int
+	Position   float64
+	Duration   float64
+	Volume     int
+	CanPlay    bool
+	CanPrev    bool
+	CanNext    bool
+	CanSeek    bool
+	SideOpen   bool
 }
 
 // Actions binds user interactions from the player bar back to the application controller.
 type Actions struct {
-	OnPlayPause   func()
-	OnPrev        func()
-	OnNext        func()
-	OnSeek        func(positionSeconds float64)
-	OnVolume      func(volume int)
-	OnToggleVideo func()
-	OnToggleSide  func()
+	OnPlayPause     func()
+	OnPrev          func()
+	OnNext          func()
+	OnSeek          func(positionSeconds float64)
+	OnVolume        func(volume int)
+	OnToggleVideo   func()
+	OnToggleShuffle func()
+	OnCycleRepeat   func()
+	OnToggleSide    func()
 }
 
 // ViewModel manages player bar state and formatting independently of Fyne windows.
@@ -150,6 +154,24 @@ func (vm *ViewModel) TriggerNext() {
 		return
 	}
 	vm.actions.OnNext()
+}
+
+// TriggerToggleShuffle invokes OnToggleShuffle when not in a room.
+func (vm *ViewModel) TriggerToggleShuffle() {
+	st := vm.State()
+	if st.InRoom || vm.actions.OnToggleShuffle == nil {
+		return
+	}
+	vm.actions.OnToggleShuffle()
+}
+
+// TriggerCycleRepeat invokes OnCycleRepeat when not in a room.
+func (vm *ViewModel) TriggerCycleRepeat() {
+	st := vm.State()
+	if st.InRoom || vm.actions.OnCycleRepeat == nil {
+		return
+	}
+	vm.actions.OnCycleRepeat()
 }
 
 // TriggerSeekRatio converts a [0..1000] slider position into seconds and invokes OnSeek when permitted.
