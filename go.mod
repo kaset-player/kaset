@@ -5,13 +5,13 @@ go 1.26.0
 require (
 	fyne.io/fyne/v2 v2.8.5
 	github.com/BurntSushi/toml v1.6.0
-	github.com/charmbracelet/bubbletea v1.3.10
+	github.com/charmbracelet/bubbletea v1.3.11
 	github.com/charmbracelet/lipgloss v1.1.0
 	github.com/charmbracelet/x/ansi v0.10.1
-	github.com/godbus/dbus/v5 v5.2.2
+	github.com/godbus/dbus/v5 v5.2.4
 	github.com/google/uuid v1.6.0
-	github.com/spf13/cobra v1.10.1
-	golang.org/x/sys v0.50.0
+	github.com/spf13/cobra v1.10.2
+	golang.org/x/sys v0.51.0
 	modernc.org/sqlite v1.39.1
 )
 
@@ -58,7 +58,7 @@ require (
 	github.com/erikgeiser/coninput v0.0.0-20211004153227-1c3628e74d0f // indirect
 	github.com/inconshreveable/mousetrap v1.1.0 // indirect
 	github.com/kaset-player/kaset-protocol v0.3.0
-	github.com/kaset-player/kaset-server v0.2.2-0.20261212170545-222ecabf5479
+	github.com/kaset-player/kaset-server v0.3.0
 	github.com/lucasb-eyer/go-colorful v1.2.0 // indirect
 	github.com/mattn/go-isatty v0.0.20 // indirect
 	github.com/mattn/go-localereader v0.0.1 // indirect
