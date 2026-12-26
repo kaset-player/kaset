@@ -49,6 +49,29 @@ func (s *Service) TrustExternalMedia(ctx context.Context, rawURL string) error {
 	return config.TrustExternalMedia(ctx, rawURL)
 }
 
+// TrustedExternalMedia returns all locally approved external media URLs.
+func (s *Service) TrustedExternalMedia() ([]string, error) {
+	return config.TrustedExternalMedia()
+}
+
+// UpdateTrustedExternalMedia validates newURL and replaces oldURL in trusted_media.json.
+func (s *Service) UpdateTrustedExternalMedia(ctx context.Context, oldURL, newURL string) error {
+	if _, err := room.ExternalTrack(newURL); err != nil {
+		return err
+	}
+	return config.ReplaceTrustedExternalMedia(ctx, oldURL, newURL)
+}
+
+// UntrustExternalMedia removes rawURL from locally approved external media URLs.
+func (s *Service) UntrustExternalMedia(ctx context.Context, rawURL string) error {
+	return config.UntrustExternalMedia(ctx, rawURL)
+}
+
+// ClearTrustedExternalMedia removes all locally approved external media URLs.
+func (s *Service) ClearTrustedExternalMedia(ctx context.Context) error {
+	return config.ClearTrustedExternalMedia(ctx)
+}
+
 // IsTrustedExternalMedia reports whether rawURL has already been locally approved.
 func (s *Service) IsTrustedExternalMedia(rawURL string) bool {
 	if rawURL == "" {

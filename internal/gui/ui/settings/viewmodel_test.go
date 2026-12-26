@@ -168,3 +168,60 @@ func TestShared12HourUpdateNoticeAcrossFrontends(t *testing.T) {
 		t.Fatal("expected shared 12h update_state.json to suppress duplicate notice across frontends")
 	}
 }
+
+func TestSettingsTrustedLinksAddEditRemoveClearAndValidation(t *testing.T) {
+	i18n.Set("en")
+	t.Cleanup(func() { i18n.Set("auto") })
+
+	tmp := t.TempDir()
+	t.Setenv("XDG_CONFIG_HOME", filepath.Join(tmp, "cfg"))
+	t.Setenv("XDG_DATA_HOME", filepath.Join(tmp, "data"))
+	t.Setenv("XDG_CACHE_HOME", filepath.Join(tmp, "cache"))
+	t.Setenv("XDG_STATE_HOME", filepath.Join(tmp, "state"))
+
+	svc := app.NewForFrontend(youtube.New(nil), app.FrontendGUI)
+	br := bridge.New(context.Background(), svc, func(fn func()) { fn() })
+	defer br.Close()
+	vm := NewViewModel(br, nil, nil, nil)
+
+	waitUntil := func(cond func(State) bool) {
+		t.Helper()
+		deadline := time.Now().Add(2 * time.Second)
+		for time.Now().Before(deadline) {
+			if cond(vm.State()) {
+				return
+			}
+			time.Sleep(10 * time.Millisecond)
+		}
+		t.Fatalf("condition timed out; state=%+v", vm.State())
+	}
+
+	// Reject non-http(s) URL.
+	vm.AddTrustedLink("file:///etc/passwd")
+	waitUntil(func(st State) bool { return st.Status != "" })
+	if len(vm.State().TrustedLinks) != 0 {
+		t.Fatalf("expected file:// link rejected, got %v", vm.State().TrustedLinks)
+	}
+
+	// Add two valid links.
+	vm.AddTrustedLink("https://vimeo.com/111")
+	waitUntil(func(st State) bool { return len(st.TrustedLinks) == 1 })
+	vm.AddTrustedLink("https://soundcloud.com/artist/track")
+	waitUntil(func(st State) bool { return len(st.TrustedLinks) == 2 })
+
+	// Edit first link.
+	vm.UpdateTrustedLink("https://vimeo.com/111", "https://vimeo.com/222")
+	waitUntil(func(st State) bool {
+		return len(st.TrustedLinks) == 2 && st.TrustedLinks[0] == "https://vimeo.com/222"
+	})
+
+	// Remove second link.
+	vm.RemoveTrustedLink("https://soundcloud.com/artist/track")
+	waitUntil(func(st State) bool {
+		return len(st.TrustedLinks) == 1 && st.TrustedLinks[0] == "https://vimeo.com/222"
+	})
+
+	// Clear all links.
+	vm.ClearTrustedLinks()
+	waitUntil(func(st State) bool { return len(st.TrustedLinks) == 0 })
+}

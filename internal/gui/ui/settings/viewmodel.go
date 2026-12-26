@@ -34,6 +34,7 @@ type State struct {
 	DefaultServer      string
 	CookiesFromBrowser string
 	CookiesConnected   bool
+	TrustedLinks       []string
 
 	OrphanCount    int
 	ScanningOrphan bool
@@ -100,7 +101,9 @@ func (vm *ViewModel) SetMaxDownloadsCallback(fn func(int)) {
 func (vm *ViewModel) State() State {
 	vm.mu.Lock()
 	defer vm.mu.Unlock()
-	return vm.state
+	s := vm.state
+	s.TrustedLinks = slices.Clone(vm.state.TrustedLinks)
+	return s
 }
 
 // Subscribe registers fn for Settings state updates on the UI thread.
@@ -111,6 +114,7 @@ func (vm *ViewModel) Subscribe(fn func(State)) {
 	vm.mu.Lock()
 	vm.listeners = append(vm.listeners, fn)
 	cur := vm.state
+	cur.TrustedLinks = slices.Clone(vm.state.TrustedLinks)
 	vm.mu.Unlock()
 	fn(cur)
 }
@@ -118,6 +122,7 @@ func (vm *ViewModel) Subscribe(fn func(State)) {
 func (vm *ViewModel) emit() {
 	vm.mu.Lock()
 	snap := vm.state
+	snap.TrustedLinks = slices.Clone(vm.state.TrustedLinks)
 	subs := slices.Clone(vm.listeners)
 	vm.mu.Unlock()
 	vm.br.UI(func() {
@@ -136,6 +141,7 @@ func (vm *ViewModel) Refresh() {
 		svc := vm.br.Service()
 		prefs, err := svc.Preferences()
 		about, aboutErr := svc.About()
+		trusted, trustedErr := svc.TrustedExternalMedia()
 
 		vm.mu.Lock()
 		if err != nil {
@@ -180,6 +186,9 @@ func (vm *ViewModel) Refresh() {
 		}
 		if aboutErr == nil {
 			vm.state.About = about
+		}
+		if trustedErr == nil {
+			vm.state.TrustedLinks = trusted
 		}
 		vm.mu.Unlock()
 		vm.emit()
@@ -418,6 +427,71 @@ func (vm *ViewModel) SaveShareLocalHash(enabled bool) {
 		vm.mu.Unlock()
 		vm.emit()
 	})
+}
+
+// AddTrustedLink validates and adds rawURL to trusted_media.json.
+func (vm *ViewModel) AddTrustedLink(rawURL string) {
+	rawURL = strings.TrimSpace(rawURL)
+	if rawURL == "" {
+		return
+	}
+	vm.br.Go(func(ctx context.Context) {
+		if err := vm.br.Service().TrustExternalMedia(ctx, rawURL); err != nil {
+			vm.setStatus(err.Error())
+			return
+		}
+		vm.reloadTrustedLockedStatus(i18n.T("gui.settings_saved"))
+	})
+}
+
+// UpdateTrustedLink validates newURL and replaces oldURL in trusted_media.json.
+func (vm *ViewModel) UpdateTrustedLink(oldURL, newURL string) {
+	newURL = strings.TrimSpace(newURL)
+	if newURL == "" {
+		return
+	}
+	vm.br.Go(func(ctx context.Context) {
+		if err := vm.br.Service().UpdateTrustedExternalMedia(ctx, oldURL, newURL); err != nil {
+			vm.setStatus(err.Error())
+			return
+		}
+		vm.reloadTrustedLockedStatus(i18n.T("gui.settings_saved"))
+	})
+}
+
+// RemoveTrustedLink deletes rawURL from trusted_media.json.
+func (vm *ViewModel) RemoveTrustedLink(rawURL string) {
+	vm.br.Go(func(ctx context.Context) {
+		if err := vm.br.Service().UntrustExternalMedia(ctx, rawURL); err != nil {
+			vm.setStatus(err.Error())
+			return
+		}
+		vm.reloadTrustedLockedStatus(i18n.T("gui.settings_saved"))
+	})
+}
+
+// ClearTrustedLinks deletes all trusted external links from trusted_media.json.
+func (vm *ViewModel) ClearTrustedLinks() {
+	vm.br.Go(func(ctx context.Context) {
+		if err := vm.br.Service().ClearTrustedExternalMedia(ctx); err != nil {
+			vm.setStatus(err.Error())
+			return
+		}
+		vm.reloadTrustedLockedStatus(i18n.T("gui.settings_saved"))
+	})
+}
+
+func (vm *ViewModel) reloadTrustedLockedStatus(status string) {
+	list, err := vm.br.Service().TrustedExternalMedia()
+	vm.mu.Lock()
+	if err != nil {
+		vm.state.Status = err.Error()
+	} else {
+		vm.state.TrustedLinks = list
+		vm.state.Status = status
+	}
+	vm.mu.Unlock()
+	vm.emit()
 }
 
 // ScanOrphans inspects orphan downloads without deleting any files and invokes onResult on the UI thread.

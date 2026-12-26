@@ -33,6 +33,10 @@ type View struct {
 	serverEntry      *widget.Entry
 	cookiesEntry     *widget.Entry
 	cookiesBadge     *widget.Label
+	trustedEntry     *widget.Entry
+	trustedBox       *fyne.Container
+	trustedClearBtn  *widget.Button
+	trustedLinks     []string
 	cleanBtn         *widget.Button
 	updateLbl        *widget.Label
 	checkUpdBtn      *widget.Button
@@ -54,11 +58,14 @@ func NewView(vm *ViewModel, a fyne.App, win fyne.Window) *View {
 		serverEntry:  widget.NewEntry(),
 		cookiesEntry: widget.NewEntry(),
 		cookiesBadge: widget.NewLabel(i18n.T("gui.settings_cookies_disconnected")),
+		trustedEntry: widget.NewEntry(),
+		trustedBox:   container.NewVBox(),
 		updateLbl:    widget.NewLabel(""),
 		aboutLbl:     widget.NewLabel(""),
 		statusLbl:    widget.NewLabel(""),
 	}
 	v.cookiesEntry.SetPlaceHolder(i18n.T("gui.settings_cookies_placeholder"))
+	v.trustedEntry.SetPlaceHolder(i18n.T("gui.settings_trusted_placeholder"))
 	v.updateLbl.Wrapping = fyne.TextWrapWord
 	v.aboutLbl.Wrapping = fyne.TextWrapWord
 	v.statusLbl.Wrapping = fyne.TextWrapWord
@@ -180,6 +187,28 @@ func NewView(vm *ViewModel, a fyne.App, win fyne.Window) *View {
 		v.vm.SaveBrowserCookies(v.cookiesEntry.Text)
 	})
 
+	addTrustedBtn := widget.NewButtonWithIcon(i18n.T("gui.settings_trusted_add"), theme.ContentAddIcon(), func() {
+		v.vm.AddTrustedLink(v.trustedEntry.Text)
+		v.trustedEntry.SetText("")
+	})
+	v.trustedClearBtn = widget.NewButtonWithIcon(i18n.T("gui.btn_clear"), theme.DeleteIcon(), func() {
+		count := len(v.trustedLinks)
+		if count == 0 || v.win == nil {
+			return
+		}
+		dialog.ShowConfirm(
+			i18n.T("gui.settings_trusted_links"),
+			i18n.T("gui.settings_trusted_clear_confirm", count),
+			func(ok bool) {
+				if ok {
+					v.vm.ClearTrustedLinks()
+				}
+			},
+			v.win,
+		)
+	})
+	v.trustedClearBtn.Disable()
+
 	v.cleanBtn = widget.NewButtonWithIcon(i18n.T("gui.settings_clean_preview"), theme.DeleteIcon(), func() {
 		v.vm.ScanOrphans(func(orphans []library.Orphan) {
 			if len(orphans) == 0 || v.win == nil {
@@ -233,6 +262,11 @@ func NewView(vm *ViewModel, a fyne.App, win fyne.Window) *View {
 		),
 		v.chatOverlayCheck,
 		v.shareHashCheck,
+
+		widget.NewSeparator(),
+		widget.NewLabelWithStyle(i18n.T("gui.settings_trusted_links"), fyne.TextAlignLeading, fyne.TextStyle{Bold: true}),
+		container.NewBorder(nil, nil, nil, container.NewHBox(addTrustedBtn, v.trustedClearBtn), v.trustedEntry),
+		v.trustedBox,
 
 		widget.NewSeparator(),
 		widget.NewLabelWithStyle(i18n.T("gui.settings_clean_orphans"), fyne.TextAlignLeading, fyne.TextStyle{Bold: true}),
@@ -326,6 +360,8 @@ func (v *View) render(st State) {
 		v.cookiesBadge.SetText(i18n.T("gui.settings_cookies_disconnected"))
 	}
 
+	v.renderTrustedLinks(st.TrustedLinks)
+
 	if st.ScanningOrphan {
 		v.cleanBtn.Disable()
 	} else {
@@ -354,4 +390,52 @@ func (v *View) render(st State) {
 		))
 	}
 	v.statusLbl.SetText(st.Status)
+}
+
+func (v *View) renderTrustedLinks(links []string) {
+	v.trustedLinks = append([]string(nil), links...)
+	if len(links) == 0 {
+		v.trustedClearBtn.Disable()
+		v.trustedBox.Objects = []fyne.CanvasObject{
+			widget.NewLabel(i18n.T("gui.settings_trusted_empty")),
+		}
+		v.trustedBox.Refresh()
+		return
+	}
+	v.trustedClearBtn.Enable()
+	rows := make([]fyne.CanvasObject, 0, len(links))
+	for _, raw := range links {
+		link := raw
+		lbl := widget.NewLabel(link)
+		lbl.Truncation = fyne.TextTruncateEllipsis
+		editBtn := widget.NewButtonWithIcon("", theme.DocumentCreateIcon(), func() {
+			v.promptEditTrustedLink(link)
+		})
+		rmBtn := widget.NewButtonWithIcon("", theme.DeleteIcon(), func() {
+			v.vm.RemoveTrustedLink(link)
+		})
+		rows = append(rows, container.NewBorder(nil, nil, nil, container.NewHBox(editBtn, rmBtn), lbl))
+	}
+	v.trustedBox.Objects = rows
+	v.trustedBox.Refresh()
+}
+
+func (v *View) promptEditTrustedLink(oldURL string) {
+	if v.win == nil {
+		return
+	}
+	entry := widget.NewEntry()
+	entry.SetText(oldURL)
+	dialog.ShowCustomConfirm(
+		i18n.T("gui.settings_trusted_edit"),
+		i18n.T("gui.btn_save"),
+		i18n.T("gui.btn_cancel"),
+		entry,
+		func(ok bool) {
+			if ok && entry.Text != "" {
+				v.vm.UpdateTrustedLink(oldURL, entry.Text)
+			}
+		},
+		v.win,
+	)
 }
