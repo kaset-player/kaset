@@ -32,7 +32,7 @@ jobs:
           release="${GITHUB_REF_NAME#v}"
           make dist-linux RELEASE="$release"
           bash packaging/windows/build.sh "$release" kaset
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: release-linux-amd64
           path: |
@@ -56,7 +56,7 @@ jobs:
         run: |
           release="${GITHUB_REF_NAME#v}"
           bash packaging/dist-linux.sh "$release" kaset-gui
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: release-gui-linux-arm64
           path: packaging/kaset-gui-*-linux-arm64.tar.gz
@@ -73,7 +73,7 @@ jobs:
         run: |
           release="${GITHUB_REF_NAME#v}"
           CGO_ENABLED=1 bash packaging/windows/build.sh "$release" kaset-gui
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: release-gui-windows
           path: packaging/Kaset-GUI-Setup-*-x64.exe
