@@ -15,9 +15,18 @@ jobs:
       - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
         with:
           go-version-file: go.mod
+      - name: Install Fyne Linux build headers
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libgl1-mesa-dev xorg-dev libwayland-dev libxkbcommon-dev
       - run: go build ./...
       - run: go test -race ./...
-      - run: go build ./...
+      - name: Verify core and kaset-gui dependency isolation
+        run: |
+          test -z "$(go list -deps ./internal/core/... | grep -E 'bubbletea|lipgloss|fyne|cobra')"
+          test -z "$(go list -deps ./cmd/kaset-gui | grep -E 'internal/tui|internal/cli|bubbletea|lipgloss|cobra')"
+      - name: Verify Windows cross-build (kaset TUI/CLI, CGO_ENABLED=0)
+        run: go build ./cmd/kaset ./internal/core/... ./internal/cli/... ./internal/tui/...
         env:
           GOOS: windows
           GOARCH: amd64
