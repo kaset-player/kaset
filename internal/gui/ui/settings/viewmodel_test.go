@@ -67,6 +67,12 @@ func TestSettingsPersistCookiesLanguageThemeDirServerAndTRCatalog(t *testing.T) 
 	vm.SaveTheme("dark")
 	vm.SaveLanguage("tr")
 	vm.SaveBrowserCookies("firefox")
+	vm.SaveUpdateMode("off")
+	vm.SaveAudioFormat("mp3")
+	vm.SaveEqualizer("bass")
+	vm.SaveMaxDownloads(4)
+	vm.SaveRoomChatOverlay(false)
+	vm.SaveShareLocalHash(false)
 	musicDir := filepath.Join(tmp, "downloads")
 	vm.SaveMusicDir(musicDir)
 	vm.SaveDefaultServer("https://rooms.example.com")
@@ -78,6 +84,12 @@ func TestSettingsPersistCookiesLanguageThemeDirServerAndTRCatalog(t *testing.T) 
 		if st.Theme == "dark" && appliedTheme == "dark" &&
 			st.Language == "tr" && appliedLang == "tr" &&
 			st.CookiesConnected && cookiesNotified &&
+			st.UpdateMode == "off" &&
+			st.AudioFormat == "mp3" &&
+			st.Equalizer == "bass" &&
+			st.MaxDownloads == 4 &&
+			!st.RoomChatOverlay &&
+			!st.ShareLocalHash &&
 			st.MusicDir == musicDir &&
 			st.DefaultServer == "https://rooms.example.com" {
 			break
@@ -89,6 +101,10 @@ func TestSettingsPersistCookiesLanguageThemeDirServerAndTRCatalog(t *testing.T) 
 	st := vm.State()
 	if st.Theme != "dark" || appliedTheme != "dark" {
 		t.Fatalf("expected dark theme persisted and applied, got st=%q cb=%q", st.Theme, appliedTheme)
+	}
+	if st.UpdateMode != "off" || st.AudioFormat != "mp3" || st.Equalizer != "bass" ||
+		st.MaxDownloads != 4 || st.RoomChatOverlay || st.ShareLocalHash {
+		t.Fatalf("expected extended settings persisted, got %+v", st)
 	}
 	if st.Language != "tr" || appliedLang != "tr" {
 		t.Fatalf("expected tr language persisted and applied, got st=%q cb=%q", st.Language, appliedLang)

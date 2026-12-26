@@ -3,6 +3,7 @@ package settings
 import (
 	"fmt"
 	"net/url"
+	"strconv"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/container"
@@ -20,18 +21,24 @@ type View struct {
 	app fyne.App
 	win fyne.Window
 
-	langSelect   *widget.Select
-	themeSelect  *widget.Select
-	musicEntry   *widget.Entry
-	serverEntry  *widget.Entry
-	cookiesEntry *widget.Entry
-	cookiesBadge *widget.Label
-	cleanBtn     *widget.Button
-	updateLbl    *widget.Label
-	checkUpdBtn  *widget.Button
-	installBtn   *widget.Button
-	aboutLbl     *widget.Label
-	statusLbl    *widget.Label
+	langSelect       *widget.Select
+	themeSelect      *widget.Select
+	audioFmtSelect   *widget.Select
+	eqSelect         *widget.Select
+	maxDLSelect      *widget.Select
+	updateModeSelect *widget.Select
+	chatOverlayCheck *widget.Check
+	shareHashCheck   *widget.Check
+	musicEntry       *widget.Entry
+	serverEntry      *widget.Entry
+	cookiesEntry     *widget.Entry
+	cookiesBadge     *widget.Label
+	cleanBtn         *widget.Button
+	updateLbl        *widget.Label
+	checkUpdBtn      *widget.Button
+	installBtn       *widget.Button
+	aboutLbl         *widget.Label
+	statusLbl        *widget.Label
 
 	syncing bool
 	root    fyne.CanvasObject
@@ -79,6 +86,7 @@ func NewView(vm *ViewModel, a fyne.App, win fyne.Window) *View {
 		i18n.T("gui.settings_theme_system"),
 		i18n.T("gui.settings_theme_dark"),
 		i18n.T("gui.settings_theme_light"),
+		i18n.T("gui.settings_theme_hc"),
 	}
 	v.themeSelect = widget.NewSelect(themeOptions, func(choice string) {
 		if v.syncing {
@@ -89,8 +97,76 @@ func NewView(vm *ViewModel, a fyne.App, win fyne.Window) *View {
 			v.vm.SaveTheme("dark")
 		case i18n.T("gui.settings_theme_light"):
 			v.vm.SaveTheme("light")
+		case i18n.T("gui.settings_theme_hc"):
+			v.vm.SaveTheme("high-contrast")
 		default:
 			v.vm.SaveTheme("default")
+		}
+	})
+
+	v.audioFmtSelect = widget.NewSelect([]string{"opus", "m4a", "mp3"}, func(choice string) {
+		if v.syncing || choice == "" {
+			return
+		}
+		v.vm.SaveAudioFormat(choice)
+	})
+
+	eqOptions := []string{
+		i18n.T("gui.settings_eq_flat"),
+		i18n.T("gui.settings_eq_bass"),
+		i18n.T("gui.settings_eq_vocal"),
+		i18n.T("gui.settings_eq_treble"),
+	}
+	v.eqSelect = widget.NewSelect(eqOptions, func(choice string) {
+		if v.syncing {
+			return
+		}
+		switch choice {
+		case i18n.T("gui.settings_eq_bass"):
+			v.vm.SaveEqualizer("bass")
+		case i18n.T("gui.settings_eq_vocal"):
+			v.vm.SaveEqualizer("vocal")
+		case i18n.T("gui.settings_eq_treble"):
+			v.vm.SaveEqualizer("treble")
+		default:
+			v.vm.SaveEqualizer("flat")
+		}
+	})
+
+	v.maxDLSelect = widget.NewSelect([]string{"1", "2", "3", "4", "6"}, func(choice string) {
+		if v.syncing {
+			return
+		}
+		if n, err := strconv.Atoi(choice); err == nil {
+			v.vm.SaveMaxDownloads(n)
+		}
+	})
+
+	v.chatOverlayCheck = widget.NewCheck(i18n.T("gui.settings_room_chat_overlay"), func(checked bool) {
+		if v.syncing {
+			return
+		}
+		v.vm.SaveRoomChatOverlay(checked)
+	})
+	v.shareHashCheck = widget.NewCheck(i18n.T("gui.settings_share_local_hash"), func(checked bool) {
+		if v.syncing {
+			return
+		}
+		v.vm.SaveShareLocalHash(checked)
+	})
+
+	updateModeOptions := []string{
+		i18n.T("gui.settings_update_mode_notify"),
+		i18n.T("gui.settings_update_mode_off"),
+	}
+	v.updateModeSelect = widget.NewSelect(updateModeOptions, func(choice string) {
+		if v.syncing {
+			return
+		}
+		if choice == i18n.T("gui.settings_update_mode_off") {
+			v.vm.SaveUpdateMode("off")
+		} else {
+			v.vm.SaveUpdateMode("notify")
 		}
 	})
 
@@ -145,6 +221,9 @@ func NewView(vm *ViewModel, a fyne.App, win fyne.Window) *View {
 		widget.NewForm(
 			widget.NewFormItem(i18n.T("gui.settings_language"), v.langSelect),
 			widget.NewFormItem(i18n.T("gui.settings_theme"), v.themeSelect),
+			widget.NewFormItem(i18n.T("gui.settings_audio_format"), v.audioFmtSelect),
+			widget.NewFormItem(i18n.T("gui.settings_equalizer"), v.eqSelect),
+			widget.NewFormItem(i18n.T("gui.settings_max_downloads"), v.maxDLSelect),
 			widget.NewFormItem(i18n.T("gui.settings_music_dir"), container.NewBorder(nil, nil, nil, saveMusicBtn, v.musicEntry)),
 			widget.NewFormItem(i18n.T("gui.settings_default_server"), container.NewBorder(nil, nil, nil, saveServerBtn, v.serverEntry)),
 			widget.NewFormItem(i18n.T("gui.settings_cookies"), container.NewVBox(
@@ -152,6 +231,8 @@ func NewView(vm *ViewModel, a fyne.App, win fyne.Window) *View {
 				v.cookiesBadge,
 			)),
 		),
+		v.chatOverlayCheck,
+		v.shareHashCheck,
 
 		widget.NewSeparator(),
 		widget.NewLabelWithStyle(i18n.T("gui.settings_clean_orphans"), fyne.TextAlignLeading, fyne.TextStyle{Bold: true}),
@@ -159,6 +240,9 @@ func NewView(vm *ViewModel, a fyne.App, win fyne.Window) *View {
 
 		widget.NewSeparator(),
 		widget.NewLabelWithStyle(i18n.T("gui.settings_updates"), fyne.TextAlignLeading, fyne.TextStyle{Bold: true}),
+		widget.NewForm(
+			widget.NewFormItem(i18n.T("gui.settings_update_mode"), v.updateModeSelect),
+		),
 		v.updateLbl,
 		container.NewHBox(v.checkUpdBtn, openRelBtn, v.installBtn),
 
@@ -196,8 +280,34 @@ func (v *View) render(st State) {
 		v.themeSelect.SetSelected(i18n.T("gui.settings_theme_dark"))
 	case "light":
 		v.themeSelect.SetSelected(i18n.T("gui.settings_theme_light"))
+	case "high-contrast":
+		v.themeSelect.SetSelected(i18n.T("gui.settings_theme_hc"))
 	default:
 		v.themeSelect.SetSelected(i18n.T("gui.settings_theme_system"))
+	}
+
+	if st.AudioFormat != "" {
+		v.audioFmtSelect.SetSelected(st.AudioFormat)
+	}
+	switch st.Equalizer {
+	case "bass":
+		v.eqSelect.SetSelected(i18n.T("gui.settings_eq_bass"))
+	case "vocal":
+		v.eqSelect.SetSelected(i18n.T("gui.settings_eq_vocal"))
+	case "treble":
+		v.eqSelect.SetSelected(i18n.T("gui.settings_eq_treble"))
+	default:
+		v.eqSelect.SetSelected(i18n.T("gui.settings_eq_flat"))
+	}
+	if st.MaxDownloads > 0 {
+		v.maxDLSelect.SetSelected(strconv.Itoa(st.MaxDownloads))
+	}
+	v.chatOverlayCheck.SetChecked(st.RoomChatOverlay)
+	v.shareHashCheck.SetChecked(st.ShareLocalHash)
+	if st.UpdateMode == "off" {
+		v.updateModeSelect.SetSelected(i18n.T("gui.settings_update_mode_off"))
+	} else {
+		v.updateModeSelect.SetSelected(i18n.T("gui.settings_update_mode_notify"))
 	}
 
 	if v.musicEntry.Text == "" && st.MusicDir != "" {

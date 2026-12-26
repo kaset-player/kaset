@@ -24,6 +24,12 @@ const ReleasesURL = "https://github.com/kaset-player/kaset/releases"
 type State struct {
 	Language           string
 	Theme              string
+	AudioFormat        string
+	Equalizer          string
+	MaxDownloads       int
+	RoomChatOverlay    bool
+	ShareLocalHash     bool
+	UpdateMode         string
 	MusicDir           string
 	DefaultServer      string
 	CookiesFromBrowser string
@@ -50,6 +56,7 @@ type ViewModel struct {
 	onThemeChanged   func(mode string)
 	onCookiesChanged func()
 	onLangChanged    func(lang string)
+	onMaxDLChanged   func(n int)
 
 	mu        sync.Mutex
 	state     State
@@ -69,11 +76,24 @@ func NewViewModel(
 		onCookiesChanged: onCookiesChanged,
 		onLangChanged:    onLangChanged,
 		state: State{
-			Language:     "auto",
-			Theme:        "default",
-			UpdateStatus: i18n.T("gui.settings_update_up_to_date", version.Number),
+			Language:        "auto",
+			Theme:           "default",
+			AudioFormat:     "opus",
+			Equalizer:       "flat",
+			MaxDownloads:    2,
+			RoomChatOverlay: true,
+			ShareLocalHash:  true,
+			UpdateMode:      "notify",
+			UpdateStatus:    i18n.T("gui.settings_update_up_to_date", version.Number),
 		},
 	}
+}
+
+// SetMaxDownloadsCallback registers an optional callback invoked when max_parallel_downloads changes.
+func (vm *ViewModel) SetMaxDownloadsCallback(fn func(int)) {
+	vm.mu.Lock()
+	vm.onMaxDLChanged = fn
+	vm.mu.Unlock()
 }
 
 // State returns a snapshot of the Settings screen state.
@@ -129,8 +149,30 @@ func (vm *ViewModel) Refresh() {
 			if themeMode == "" {
 				themeMode = "default"
 			}
+			audioFmt := prefs.AudioFormat
+			if audioFmt == "" {
+				audioFmt = "opus"
+			}
+			eq := prefs.Equalizer
+			if eq == "" {
+				eq = "flat"
+			}
+			updateMode := prefs.UpdateMode
+			if updateMode == "" {
+				updateMode = "notify"
+			}
+			maxDL := prefs.MaxDownloads
+			if maxDL < 1 {
+				maxDL = 2
+			}
 			vm.state.Language = lang
 			vm.state.Theme = themeMode
+			vm.state.AudioFormat = audioFmt
+			vm.state.Equalizer = eq
+			vm.state.MaxDownloads = maxDL
+			vm.state.RoomChatOverlay = prefs.RoomChatOverlay
+			vm.state.ShareLocalHash = prefs.ShareLocalHash
+			vm.state.UpdateMode = updateMode
 			vm.state.MusicDir = prefs.MusicDir
 			vm.state.DefaultServer = prefs.DefaultServer
 			vm.state.CookiesFromBrowser = prefs.CookiesFromBrowser
@@ -272,6 +314,109 @@ func (vm *ViewModel) SaveBrowserCookies(browser string) {
 		if vm.onCookiesChanged != nil {
 			vm.onCookiesChanged()
 		}
+	})
+}
+
+// SaveUpdateMode persists update.mode ("notify" or "off") to config.toml.
+func (vm *ViewModel) SaveUpdateMode(mode string) {
+	mode = strings.ToLower(strings.TrimSpace(mode))
+	if mode != "off" {
+		mode = "notify"
+	}
+	vm.br.Go(func(_ context.Context) {
+		if err := vm.br.Service().SaveUpdateMode(mode); err != nil {
+			vm.setStatus(err.Error())
+			return
+		}
+		vm.mu.Lock()
+		vm.state.UpdateMode = mode
+		vm.state.Status = i18n.T("gui.settings_saved")
+		vm.mu.Unlock()
+		vm.emit()
+	})
+}
+
+// SaveAudioFormat persists audio_format ("opus", "m4a", "mp3") to config.toml.
+func (vm *ViewModel) SaveAudioFormat(format string) {
+	format = strings.ToLower(strings.TrimSpace(format))
+	vm.br.Go(func(_ context.Context) {
+		if err := vm.br.Service().SaveAudioFormat(format); err != nil {
+			vm.setStatus(err.Error())
+			return
+		}
+		vm.mu.Lock()
+		vm.state.AudioFormat = format
+		vm.state.Status = i18n.T("gui.settings_saved")
+		vm.mu.Unlock()
+		vm.emit()
+	})
+}
+
+// SaveEqualizer persists player.equalizer ("flat", "bass", "vocal", "treble") to config.toml.
+func (vm *ViewModel) SaveEqualizer(eq string) {
+	eq = strings.ToLower(strings.TrimSpace(eq))
+	vm.br.Go(func(_ context.Context) {
+		if err := vm.br.Service().SaveEqualizer(eq); err != nil {
+			vm.setStatus(err.Error())
+			return
+		}
+		vm.mu.Lock()
+		vm.state.Equalizer = eq
+		vm.state.Status = i18n.T("gui.settings_saved")
+		vm.mu.Unlock()
+		vm.emit()
+	})
+}
+
+// SaveMaxDownloads persists max_parallel_downloads to config.toml.
+func (vm *ViewModel) SaveMaxDownloads(n int) {
+	if n < 1 {
+		n = 1
+	}
+	vm.br.Go(func(_ context.Context) {
+		if err := vm.br.Service().SaveMaxParallelDownloads(n); err != nil {
+			vm.setStatus(err.Error())
+			return
+		}
+		vm.mu.Lock()
+		vm.state.MaxDownloads = n
+		vm.state.Status = i18n.T("gui.settings_saved")
+		cb := vm.onMaxDLChanged
+		vm.mu.Unlock()
+		vm.emit()
+		if cb != nil {
+			cb(n)
+		}
+	})
+}
+
+// SaveRoomChatOverlay persists player.room_chat_overlay to config.toml.
+func (vm *ViewModel) SaveRoomChatOverlay(enabled bool) {
+	vm.br.Go(func(_ context.Context) {
+		if err := vm.br.Service().SaveRoomChatOverlay(enabled); err != nil {
+			vm.setStatus(err.Error())
+			return
+		}
+		vm.mu.Lock()
+		vm.state.RoomChatOverlay = enabled
+		vm.state.Status = i18n.T("gui.settings_saved")
+		vm.mu.Unlock()
+		vm.emit()
+	})
+}
+
+// SaveShareLocalHash persists local_media.share_hash to config.toml.
+func (vm *ViewModel) SaveShareLocalHash(enabled bool) {
+	vm.br.Go(func(_ context.Context) {
+		if err := vm.br.Service().SaveShareLocalHash(enabled); err != nil {
+			vm.setStatus(err.Error())
+			return
+		}
+		vm.mu.Lock()
+		vm.state.ShareLocalHash = enabled
+		vm.state.Status = i18n.T("gui.settings_saved")
+		vm.mu.Unlock()
+		vm.emit()
 	})
 }
 
