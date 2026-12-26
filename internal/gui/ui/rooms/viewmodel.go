@@ -842,6 +842,57 @@ func (vm *ViewModel) SendChat(text string) {
 	})
 }
 
+// SavedPlaylistNames loads local/imported playlist names off the UI thread and reports them via onReady.
+func (vm *ViewModel) SavedPlaylistNames(onReady func([]string)) {
+	if vm.br == nil || vm.br.Service() == nil || onReady == nil {
+		return
+	}
+	vm.br.Go(func(ctx context.Context) {
+		pls, err := vm.br.Service().Playlists(ctx)
+		if err != nil {
+			vm.appendEvent(err.Error())
+			return
+		}
+		names := make([]string, 0, len(pls))
+		for _, p := range pls {
+			names = append(names, p.Name)
+		}
+		vm.br.UI(func() { onReady(names) })
+	})
+}
+
+// QueueLocalPlaylist submits all tracks of a saved playlist into the active room.
+func (vm *ViewModel) QueueLocalPlaylist(name string) {
+	name = strings.TrimSpace(name)
+	vm.mu.Lock()
+	invite := vm.state.Invite
+	rs := vm.state.RoomState
+	vm.mu.Unlock()
+	if invite == "" || name == "" {
+		return
+	}
+	if !rs.Owner && !rs.CanAppend {
+		vm.appendEvent(i18n.T("tui.room_add_restricted"))
+		return
+	}
+	var after *string
+	if vm.sideVM != nil {
+		after = vm.sideVM.InsertAfter()
+	}
+	vm.br.Go(func(ctx context.Context) {
+		if err := vm.br.Service().QueueLocalRoomPlaylist(ctx, invite, name, after); err != nil {
+			vm.appendEvent(err.Error())
+			return
+		}
+		vm.appendEvent(i18n.T("tui.room_added"))
+	})
+}
+
+// RecordEvent appends a local informational notice to the room status & Events log.
+func (vm *ViewModel) RecordEvent(msg string) {
+	vm.appendEvent(msg)
+}
+
 func (vm *ViewModel) pushVolume(vol int) {
 	vm.mu.Lock()
 	ch := vm.volumeCh

@@ -213,6 +213,15 @@ func (v *View) buildLobbyPane() fyne.CanvasObject {
 
 func (v *View) buildActiveRoomPane() fyne.CanvasObject {
 	v.roomTitle = widget.NewLabelWithStyle("", fyne.TextAlignLeading, fyne.TextStyle{Bold: true})
+	copyInviteBtn := widget.NewButtonWithIcon(i18n.T("gui.rooms_copy_invite"), theme.ContentCopyIcon(), func() {
+		if v.win != nil && v.state.Invite != "" {
+			v.win.Clipboard().SetContent(v.state.Invite)
+			v.vm.RecordEvent(i18n.T("gui.rooms_invite_copied"))
+		}
+	})
+	queuePlBtn := widget.NewButtonWithIcon(i18n.T("gui.rooms_queue_playlist"), theme.FolderOpenIcon(), func() {
+		v.promptQueueSavedPlaylist()
+	})
 	leaveBtn := widget.NewButtonWithIcon(i18n.T("gui.btn_leave"), theme.LogoutIcon(), func() {
 		v.vm.Leave()
 	})
@@ -289,7 +298,7 @@ func (v *View) buildActiveRoomPane() fyne.CanvasObject {
 
 	leftTracks := container.NewBorder(
 		container.NewVBox(
-			container.NewBorder(nil, nil, nil, leaveBtn, v.roomTitle),
+			container.NewBorder(nil, nil, nil, container.NewHBox(copyInviteBtn, queuePlBtn, leaveBtn), v.roomTitle),
 			v.extBanner,
 			container.NewBorder(nil, nil, nil, container.NewHBox(v.playlistChk, v.addTrackBtn), v.trackInput),
 			widget.NewSeparator(),
@@ -448,4 +457,30 @@ func (v *View) applyState(st State) {
 		v.lobbyList.Refresh()
 	}
 	stack.Refresh()
+}
+
+func (v *View) promptQueueSavedPlaylist() {
+	if v.win == nil {
+		return
+	}
+	v.vm.SavedPlaylistNames(func(names []string) {
+		if len(names) == 0 {
+			v.vm.RecordEvent(i18n.T("gui.rooms_no_playlists"))
+			return
+		}
+		sel := widget.NewSelect(names, nil)
+		sel.SetSelectedIndex(0)
+		dialog.ShowCustomConfirm(
+			i18n.T("gui.rooms_queue_playlist"),
+			i18n.T("gui.btn_room_add"),
+			i18n.T("gui.btn_cancel"),
+			sel,
+			func(ok bool) {
+				if ok && sel.Selected != "" {
+					v.vm.QueueLocalPlaylist(sel.Selected)
+				}
+			},
+			v.win,
+		)
+	})
 }
