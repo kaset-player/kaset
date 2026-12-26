@@ -17,6 +17,11 @@ updates:
         update-types:
           - "minor"
           - "patch"
+    ignore:
+      # x/ansi >= 0.11 breaks transitive x/cellbuf v0.0.13 used by lipgloss v1.
+      - dependency-name: "github.com/charmbracelet/x/ansi"
+        versions:
+          - ">= 0.11.0"
 
   - package-ecosystem: "github-actions"
     directory: "/"
